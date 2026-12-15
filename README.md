@@ -23,7 +23,8 @@ Findings so far (see `docs/data-source-notes.md`):
 
 ## Setup
 ```bash
-uv sync          # creates .venv with Python 3.12 and pinned dependencies
+uv sync                    # Python 3.12 env: ingestion, tests (light)
+uv sync --extra spark      # adds PySpark + Delta Lake (heavy, needed from the cleaning stage)
 uv run pytest    # tests
 ```
 

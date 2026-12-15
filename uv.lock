@@ -133,12 +133,16 @@ name = "mandi"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "delta-spark" },
     { name = "httpx" },
     { name = "pandas" },
     { name = "pyarrow" },
-    { name = "pyspark" },
     { name = "tenacity" },
+]
+
+[package.optional-dependencies]
+spark = [
+    { name = "delta-spark" },
+    { name = "pyspark" },
 ]
 
 [package.dev-dependencies]
@@ -149,13 +153,14 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "delta-spark", specifier = "==3.2.1" },
+    { name = "delta-spark", marker = "extra == 'spark'", specifier = "==3.2.1" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "pandas", specifier = ">=2.2" },
     { name = "pyarrow", specifier = ">=16" },
-    { name = "pyspark", specifier = "==3.5.3" },
+    { name = "pyspark", marker = "extra == 'spark'", specifier = "==3.5.3" },
     { name = "tenacity", specifier = ">=8.2" },
 ]
+provides-extras = ["spark"]
 
 [package.metadata.requires-dev]
 dev = [

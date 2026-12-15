@@ -6,11 +6,13 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
   "httpx>=0.27",
   "tenacity>=8.2",
-  "pyspark==3.5.3",
-  "delta-spark==3.2.1",
   "pandas>=2.2",
   "pyarrow>=16",
 ]
+
+[project.optional-dependencies]
+# Heavy; only needed for the Spark/Delta stages (not for ingestion or the coverage probe)
+spark = ["pyspark==3.5.3", "delta-spark==3.2.1"]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]

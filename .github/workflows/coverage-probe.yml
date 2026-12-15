@@ -1,0 +1,29 @@
+name: Coverage probe
+# Manual only: Actions tab -> "Coverage probe" -> Run workflow.
+# Gently measures how much data the CEDA API holds. ~1 request/second, stops if the server struggles.
+on:
+  workflow_dispatch:
+    inputs:
+      samples:
+        description: "Random (district, commodity) pairs to sample"
+        default: "200"
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install uv
+      - run: uv sync
+      - run: uv run python scripts/probe_coverage.py --samples "${{ inputs.samples }}" --out-dir data/probe
+      - name: Show summary on the run page
+        if: always()
+        run: cat data/probe/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-probe
+          path: data/probe/
