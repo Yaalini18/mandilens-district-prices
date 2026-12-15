@@ -1,85 +1,78 @@
 """Turn raw probe records into numbers and a readable summary (pure functions, easy to test)."""
 from __future__ import annotations
 
-import math
 import statistics
 
 
-def wilson_interval(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
-    """95% confidence interval for a proportion k/n. Better than +/- sqrt(p(1-p)/n) when p is small."""
-    if n == 0:
-        return 0.0, 1.0
-    p = k / n
-    denom = 1 + z * z / n
-    centre = (p + z * z / (2 * n)) / denom
-    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
-    return max(0.0, centre - half), min(1.0, centre + half)
+def _ok(records: list[dict]) -> list[dict]:
+    return [r for r in records if "error" not in r]
 
 
-def _pct(values: list[float], q: float) -> float | None:
-    if not values:
-        return None
-    s = sorted(values)
-    return s[min(len(s) - 1, int(q * len(s)))]
+def _stage(records: list[dict], name: str) -> list[dict]:
+    return [r for r in records if r["stage"] == name]
 
 
-def summarize(records: list[dict], total_pairs: int) -> dict:
-    a = [r for r in records if r["phase"] == "A"]
-    b = [r for r in records if r["phase"] == "B"]
-    a_ok = [r for r in a if "error" not in r]
-    b_ok = [r for r in b if "error" not in r]
-    b_with = [r for r in b_ok if r["rows"] > 0]
-    years = [r["year"] for r in a_ok if r["rows"] > 0]
-    share = len(b_with) / len(b_ok) if b_ok else None
-    lo, hi = wilson_interval(len(b_with), len(b_ok))
+def summarize(records: list[dict]) -> dict:
+    s1, s2, s3 = (_stage(records, n) for n in ("S1", "S2", "S3"))
     secs = [r["secs"] for r in records if "secs" in r]
+
+    active: dict[str, int] = {}  # commodity name -> max rows seen in the scan window
+    for r in _ok(s2):
+        if r["rows"] > 0:
+            active[r["commodity_name"]] = max(active.get(r["commodity_name"], 0), r["rows"])
+
+    years: dict[str, list[int]] = {}
+    for r in _ok(s3):
+        if r["rows"] > 0:
+            years.setdefault(r["commodity_name"], []).append(r["year"])
+
     return {
-        "total_pairs": total_pairs,
-        "a_requests": len(a), "a_failed": len(a) - len(a_ok),
-        "earliest_year_with_data": min(years) if years else None,
-        "b_requests": len(b), "b_failed": len(b) - len(b_ok),
-        "b_answered": len(b_ok), "b_with_data": len(b_with),
-        "share_with_data": share, "share_ci": (lo, hi) if b_ok else None,
-        "est_active_pairs": (round(lo * total_pairs), round(share * total_pairs),
-                             round(hi * total_pairs)) if share is not None else None,
-        "median_rows_when_present": statistics.median([r["rows"] for r in b_with]) if b_with else None,
+        "s1": [
+            {k: r.get(k) for k in ("label", "commodity_name", "rows", "distinct_districts",
+                                   "keys", "error", "secs")}
+            for r in s1
+        ],
+        "s2": {
+            "mode": s2[0]["mode"] if s2 else None,
+            "requests": len(s2), "failed": len(s2) - len(_ok(s2)), "answered": len(_ok(s2)),
+            "active_commodities": len(active),
+            "top_active": sorted(active.items(), key=lambda kv: -kv[1])[:15],
+        },
+        "s3": {
+            "requests": len(s3), "failed": len(s3) - len(_ok(s3)),
+            "earliest_year_with_data": min((y for ys in years.values() for y in ys), default=None),
+            "years_with_data": {k: sorted(v) for k, v in years.items()},
+        },
         "median_secs": statistics.median(secs) if secs else None,
-        "p90_secs": _pct(secs, 0.9),
+        "max_secs": max(secs) if secs else None,
     }
 
 
-def to_markdown(s: dict, window: str = "2025-09-01 to 2025-10-30") -> str:
-    def f(v, fmt="{}"):
-        return "n/a" if v is None else fmt.format(v)
-
-    out = ["## Coverage probe", ""]
-    out.append(f"- Possible (district x commodity) pairs: **{s['total_pairs']:,}**")
-    out.append(
-        f"- Phase A (history depth, one busy pair): {s['a_requests']} requests, "
-        f"{s['a_failed']} failed; earliest year with data: **{f(s['earliest_year_with_data'])}**"
-    )
-    out.append(
-        f"- Phase B (random pairs, window {window}): {s['b_requests']} requests, "
-        f"{s['b_failed']} failed, {s['b_answered']} answered"
-    )
-    if s["share_with_data"] is not None:
-        lo, hi = s["share_ci"]
-        e_lo, e_mid, e_hi = s["est_active_pairs"]
-        out.append(
-            f"- Pairs with data in that window: {s['b_with_data']}/{s['b_answered']} = "
-            f"**{s['share_with_data']:.1%}** (95% CI {lo:.1%} to {hi:.1%})"
-        )
-        out.append(f"- Estimated active pairs: **~{e_mid:,}** (range {e_lo:,} to {e_hi:,})")
-        out.append(f"- Median rows per active pair in the window: {f(s['median_rows_when_present'])}")
-    else:
-        out.append("- **No phase B request was answered, so there is no coverage estimate.**")
-    out.append(
-        f"- Request time: median {f(s['median_secs'], '{:.1f}')}s, "
-        f"90th percentile {f(s['p90_secs'], '{:.1f}')}s"
-    )
+def to_markdown(s: dict, title: str = "Coverage probe") -> str:
+    out = [f"## {title}", "", "### S1: what does one request return?", ""]
+    out.append("| variant | commodity | rows | districts in response | result | secs |")
+    out.append("|---|---|---|---|---|---|")
+    for r in s["s1"]:
+        result = r["error"] or "ok"
+        out.append(f"| {r['label']} | {r['commodity_name']} | {r['rows']} | "
+                   f"{r['distinct_districts']} | {result} | {r['secs']} |")
+    s2, s3 = s["s2"], s["s3"]
+    out += ["", f"### S2: which commodities are active (mode: {s2['mode']})", ""]
+    out.append(f"- {s2['requests']} requests, {s2['failed']} failed, {s2['answered']} answered")
+    out.append(f"- Commodities with data in the last-14-days window: **{s2['active_commodities']}**")
+    if s2["top_active"]:
+        out.append("- Most rows: " + ", ".join(f"{n} ({r})" for n, r in s2["top_active"]))
+    out += ["", "### S3: how far back does the history go?", ""]
+    out.append(f"- {s3['requests']} requests, {s3['failed']} failed")
+    out.append(f"- Earliest year with data: **{s3['earliest_year_with_data'] or 'n/a'}**")
+    for name, ys in s3["years_with_data"].items():
+        out.append(f"- {name}: data in {len(ys)} sampled years ({ys[0]} to {ys[-1]})")
+    med, mx = s["median_secs"], s["max_secs"]
+    out += ["", f"Request time: median {med:.1f}s, max {mx:.1f}s" if med is not None
+            else "No request completed."]
     out.append("")
     out.append(
-        "_Active means: has data in the window above, not 'ever had data'. "
-        "Estimates assume the sample is random and the server answered honestly._"
+        "_Windows are short samples (7 or 14 days), so 'has data' means data in that window, "
+        "not 'ever had data'. A failed request is not the same as 'no data'._"
     )
     return "\n".join(out) + "\n"

@@ -1,45 +1,36 @@
-from mandi.ingest.coverage import summarize, to_markdown, wilson_interval
+from mandi.ingest.coverage import summarize, to_markdown
 
 
-def test_wilson_contains_point_estimate_and_is_bounded():
-    lo, hi = wilson_interval(30, 100)
-    assert 0 <= lo < 0.30 < hi <= 1
+def rec(stage, **kw):
+    base = {"stage": stage, "label": "x", "commodity_name": "Rice", "secs": 1.0}
+    return {**base, **kw}
 
 
-def test_wilson_zero_successes_still_has_upper_bound():
-    lo, hi = wilson_interval(0, 50)
-    assert lo == 0.0 and 0 < hi < 0.1
-
-
-def test_wilson_no_data():
-    assert wilson_interval(0, 0) == (0.0, 1.0)
-
-
-def _recs():
-    return [
-        {"phase": "A", "year": 2005, "rows": 0, "secs": 1.0},
-        {"phase": "A", "year": 2006, "error": "TransientError", "secs": 80.0},
-        {"phase": "A", "year": 2007, "rows": 12, "secs": 2.0},
-        {"phase": "B", "rows": 40, "secs": 1.0},
-        {"phase": "B", "rows": 0, "secs": 1.0},
-        {"phase": "B", "rows": 0, "secs": 1.0},
-        {"phase": "B", "rows": 20, "secs": 1.0},
-        {"phase": "B", "error": "TransientError", "secs": 80.0},
+def test_summary_counts_active_commodities_and_ignores_failures():
+    records = [
+        rec("S1", label="state all districts", rows=14, distinct_districts=9, keys=["t"]),
+        rec("S1", label="all-India", error="TransientError", secs=60.0),
+        rec("S2", mode="state", commodity_name="Rice", rows=14),
+        rec("S2", mode="state", commodity_name="Onion", rows=0),
+        rec("S2", mode="state", commodity_name="Tomato", error="TransientError"),
+        rec("S2", mode="state", commodity_name="Rice", rows=10),
+        rec("S3", commodity_name="Rice", rows=7, year=2012),
+        rec("S3", commodity_name="Rice", rows=0, year=2008),
+        rec("S3", commodity_name="Rice", error="TransientError", year=2006),
     ]
+    s = summarize(records)
+    assert s["s2"] == {"mode": "state", "requests": 4, "failed": 1, "answered": 3,
+                       "active_commodities": 1, "top_active": [("Rice", 14)]}
+    assert s["s3"]["earliest_year_with_data"] == 2012  # failed 2006 is not "no data"
+    assert s["s3"]["failed"] == 1
+    assert s["max_secs"] == 60.0
 
 
-def test_summarize_counts_and_ignores_failures():
-    s = summarize(_recs(), total_pairs=1000)
-    assert s["earliest_year_with_data"] == 2007  # failed 2006 request is not "no data"
-    assert (s["b_requests"], s["b_failed"], s["b_answered"], s["b_with_data"]) == (5, 1, 4, 2)
-    assert s["share_with_data"] == 0.5
-    assert s["median_rows_when_present"] == 30
-    lo, mid, hi = s["est_active_pairs"]
-    assert lo < mid == 500 < hi
+def test_markdown_is_honest_when_nothing_worked():
+    s = summarize([rec("S1", error="TransientError", secs=60.0)])
+    md = to_markdown(s)
+    assert "n/a" in md and "failed request is not the same as 'no data'" in md
 
 
-def test_summarize_with_nothing_answered_says_so():
-    recs = [{"phase": "B", "error": "TransientError", "secs": 60.0}] * 3
-    s = summarize(recs, total_pairs=1000)
-    assert s["share_with_data"] is None and s["est_active_pairs"] is None
-    assert "No phase B request was answered" in to_markdown(s)
+def test_empty_records_do_not_crash():
+    assert "No request completed." in to_markdown(summarize([]))

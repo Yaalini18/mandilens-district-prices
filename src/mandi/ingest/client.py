@@ -5,6 +5,7 @@ Inspection (DMI), Ministry of Agriculture and Farmers Welfare, Government of Ind
 """
 from __future__ import annotations
 
+import os
 import time
 from datetime import date
 
@@ -20,10 +21,11 @@ class TransientError(Exception):
 
 class CedaClient:
     def __init__(self, delay: float = 0.3, timeout: float = 60.0,
-                 transport: httpx.BaseTransport | None = None) -> None:
+                 transport: httpx.BaseTransport | None = None,
+                 base_url: str | None = None) -> None:
         self._delay = delay  # pause between calls so we stay gentle on their server
         self._http = httpx.Client(
-            base_url=BASE_URL, timeout=timeout,
+            base_url=base_url or os.environ.get("MANDI_BASE_URL", BASE_URL), timeout=timeout,
             headers={"User-Agent": "mandi-pipeline/0.1 (learning project)"},
             transport=transport,
         )
