@@ -1,7 +1,9 @@
 name: Download bronze data
 # Manual only: Actions tab -> "Download bronze data" -> Run workflow.
-# Fetches the full history for one state at ~1 request/second. Resumable: it restores the last
-# published snapshot (GitHub Release `data-bronze-state<ID>`), continues, and publishes again.
+# Fetches the full history for one state at ~1 request/second. Data is kept in the Actions cache
+# (private to this repository: it cannot be downloaded by the public) and is NEVER committed or
+# released. Resumable: running it again restores the last cache and continues.
+# Caches expire after 7 days without use; rebuilding takes about 3 hours.
 on:
   workflow_dispatch:
     inputs:
@@ -12,11 +14,7 @@ on:
         description: "Time budget in minutes (job limit is 360)"
         default: "300"
 permissions:
-  contents: write   # needed to create/update the data release
-env:
-  TAG: data-bronze-state${{ inputs.state_id }}
-  ASSET: bronze-state${{ inputs.state_id }}.tar.gz
-  GH_TOKEN: ${{ github.token }}
+  contents: read
 jobs:
   backfill:
     runs-on: ubuntu-latest
@@ -28,14 +26,12 @@ jobs:
           python-version: "3.12"
       - run: pip install uv
       - run: uv sync
-      - name: Restore the last published snapshot (if any)
-        run: |
-          if gh release download "$TAG" -p "$ASSET" -D "$RUNNER_TEMP"; then
-            mkdir -p data && tar -xzf "$RUNNER_TEMP/$ASSET" -C data
-            echo "restored existing snapshot"
-          else
-            echo "no snapshot yet: starting fresh"
-          fi
+      - name: Restore bronze data from the previous run
+        uses: actions/cache/restore@v4
+        with:
+          path: data/bronze
+          key: bronze-state${{ inputs.state_id }}-none
+          restore-keys: bronze-state${{ inputs.state_id }}-
       - run: >
           uv run python scripts/backfill.py
           --state-id "${{ inputs.state_id }}"
@@ -45,25 +41,9 @@ jobs:
       - name: Show summary on the run page
         if: always()
         run: cat data/bronze/summary.md >> "$GITHUB_STEP_SUMMARY" || true
-      - name: Publish snapshot to the release
+      - name: Save bronze data for the next run
         if: always()
-        run: |
-          test -f data/bronze/manifest.jsonl || { echo "nothing to publish"; exit 0; }
-          tar -czf "$RUNNER_TEMP/$ASSET" -C data bronze
-          (cd "$RUNNER_TEMP" && sha256sum "$ASSET" > "$ASSET.sha256")
-          {
-            echo "Raw, unmodified API responses from CEDA Agri-Market Data (see DATA_NOTICE.md)."
-            echo
-            echo "- Source: https://agmarknet.ceda.ashoka.edu.in (district-level daily prices and arrivals)"
-            echo "- State id: ${{ inputs.state_id }}"
-            echo "- Produced by workflow run ${{ github.run_id }} at commit ${{ github.sha }}"
-            echo "- Published: $(date -u +%Y-%m-%dT%H:%MZ)"
-            echo "- Verify with the .sha256 asset, or run \`make data\`."
-            echo
-            cat data/bronze/summary.md
-          } > "$RUNNER_TEMP/notes.md"
-          gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" --title "Bronze data: state ${{ inputs.state_id }}" \
-              --notes-file "$RUNNER_TEMP/notes.md"
-          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
-          gh release upload "$TAG" "$RUNNER_TEMP/$ASSET" "$RUNNER_TEMP/$ASSET.sha256" --clobber
+        uses: actions/cache/save@v4
+        with:
+          path: data/bronze
+          key: bronze-state${{ inputs.state_id }}-${{ github.run_id }}

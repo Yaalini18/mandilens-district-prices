@@ -22,12 +22,14 @@ Findings so far (see `docs/data-source-notes.md`):
 - The API speed varies a lot by time of day. The client is therefore gentle, patient and resumable.
 
 ## Data and reproducibility
-Raw data snapshots are published as GitHub Release assets (see `DATA_NOTICE.md` for source and
-terms). You do not need to re-download for hours:
+The raw data is **not** in this repository (see `DATA_NOTICE.md` and
+`docs/decisions/0001-raw-data-stays-private.md`). Everything else is:
 ```bash
-make data        # fetch the published snapshot, checksum-verified (seconds)
-make backfill    # or rebuild from CEDA yourself (about 3 hours, resumable)
+make sample      # regenerate the synthetic sample in sample/bronze (same format as real data)
+make backfill    # download the real Tamil Nadu history from CEDA yourself (~3 h, resumable)
+make test        # lint + tests + a check that no raw data is tracked
 ```
+Every pipeline stage runs on `sample/bronze`, so you can try it without the real data.
 
 ## Setup
 ```bash
