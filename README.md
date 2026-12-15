@@ -19,7 +19,7 @@ Findings so far (see `docs/data-source-notes.md`):
   It is not market (mandi) level.
 - 36 states, 640 districts, 453 commodity entries.
 - The site's latest date is **30 Oct 2025**, so the data is a historical snapshot, not a live feed.
-- The API is slow and unreliable from some networks. The client is therefore gentle and resumable.
+- The API speed varies a lot by time of day. The client is therefore gentle, patient and resumable.
 
 ## Setup
 ```bash
