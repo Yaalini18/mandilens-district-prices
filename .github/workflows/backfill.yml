@@ -1,0 +1,48 @@
+name: Download bronze data
+# Manual only: Actions tab -> "Download bronze data" -> Run workflow.
+# Fetches the full history for one state, ~1 request/second, resumable: running it again continues
+# where the last run stopped. Data is kept in the Actions cache (not downloadable by the public),
+# NOT in the repository.
+on:
+  workflow_dispatch:
+    inputs:
+      state_id:
+        description: "Census state id (33 = Tamil Nadu)"
+        default: "33"
+      max_minutes:
+        description: "Time budget in minutes (job limit is 360)"
+        default: "300"
+permissions:
+  contents: read
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install uv
+      - run: uv sync
+      - name: Restore bronze data from the previous run
+        uses: actions/cache/restore@v4
+        with:
+          path: data/bronze
+          key: bronze-state${{ inputs.state_id }}-none
+          restore-keys: bronze-state${{ inputs.state_id }}-
+      - run: >
+          uv run python scripts/backfill.py
+          --state-id "${{ inputs.state_id }}"
+          --bronze data/bronze
+          --run-id "${{ github.run_id }}"
+          --max-minutes "${{ inputs.max_minutes }}"
+      - name: Show summary on the run page
+        if: always()
+        run: cat data/bronze/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Save bronze data for the next run
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/bronze
+          key: bronze-state${{ inputs.state_id }}-${{ github.run_id }}
