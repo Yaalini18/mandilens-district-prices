@@ -21,6 +21,14 @@ Findings so far (see `docs/data-source-notes.md`):
 - The site's latest date is **30 Oct 2025**, so the data is a historical snapshot, not a live feed.
 - The API speed varies a lot by time of day. The client is therefore gentle, patient and resumable.
 
+## Data and reproducibility
+Raw data snapshots are published as GitHub Release assets (see `DATA_NOTICE.md` for source and
+terms). You do not need to re-download for hours:
+```bash
+make data        # fetch the published snapshot, checksum-verified (seconds)
+make backfill    # or rebuild from CEDA yourself (about 3 hours, resumable)
+```
+
 ## Setup
 ```bash
 uv sync                    # Python 3.12 env: ingestion, tests (light)
