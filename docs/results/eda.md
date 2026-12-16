@@ -39,15 +39,15 @@ There are 2,659 district series in total. 17% have less than a year of history a
 | crop | peak | trough | swing |
 |---|---|---|---|
 | Bajra (pearl Millet/cumbu) | Nov | Jan | 11% |
-| Banana | Nov | Jun | 17% |
+| Banana | Nov | Apr | 7% |
 | Chili Red | Mar | Jul | 14% |
-| Coconut | Mar | Jun | 24% |
+| Coconut | Mar | Jan | 21% |
 | Groundnut | Aug | Jan | 8% |
 | Jowar (sorghum) | Nov | Jan | 16% |
 | Maize | Aug | Jan | 15% |
 | Paddy(dhan)(common) | Dec | Mar | 14% |
 | Ragi (finger Millet) | Dec | Jan | 9% |
-| Tamarind Fruit | Sep | Jun | 25% |
+| Tamarind Fruit | Sep | Apr | 13% |
 
 `swing` = how much higher the peak month is than the trough month. Series-years that contain a unit switch are left out.
 

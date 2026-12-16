@@ -70,3 +70,12 @@ def test_a_single_mistyped_price_is_not_a_unit_switch():
     d = frame(n_years=4)
     d.loc[d.index[100], "y"] *= 100  # one bad week, then back to normal
     assert an.unit_breaks(d).empty
+
+
+def test_a_short_wrong_unit_stretch_does_not_distort_seasonality():
+    d = frame(n_years=8, series=1)
+    june = (d["week"] >= "2020-06-01") & (d["week"] < "2020-06-29")
+    d.loc[june, "y"] /= 100  # four weeks entered in Rs/kg
+    s = an.seasonal_summary(an.seasonal_index(d))
+    assert s.loc[1, "peak_month"] in (6, 7, 8)
+    assert an.seasonal_index(d).loc[1].min() > 0.75  # no spurious June collapse

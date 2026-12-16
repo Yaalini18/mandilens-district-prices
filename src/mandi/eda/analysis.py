@@ -36,13 +36,27 @@ def unit_breaks(df: pd.DataFrame, max_move: float = UNIT_SWITCH, window: int = 8
     return out
 
 
+def drop_extremes(df: pd.DataFrame, factor: float = 5.0, window: int = 13) -> pd.DataFrame:
+    """Drop weeks more than `factor` times above/below the series' own centred rolling median.
+
+    Short stretches in the wrong unit (a few weeks of Rs/kg inside a Rs/quintal series) are too
+    short to move a 13-week median, so they stand out and are removed before averaging.
+    """
+    d = df.sort_values(["series_id", "week"])
+    med = d.groupby("series_id")["y"].transform(
+        lambda s: s.rolling(window, center=True, min_periods=window // 2).median())
+    ratio = d["y"] / med
+    return d[ratio.isna() | ((ratio <= factor) & (ratio >= 1 / factor))]
+
+
 def seasonal_index(df: pd.DataFrame, min_weeks_per_year: int = 40) -> pd.DataFrame:
     """Typical price by calendar month relative to the year's own average (1.0 = average).
 
     Uses log prices minus each series-year's mean, so trend and inflation do not leak in.
     Only series-years with at least `min_weeks_per_year` observed weeks are used.
     """
-    d = df.assign(year=df["week"].dt.year, month=df["week"].dt.month, ly=np.log(df["y"]))
+    d = drop_extremes(df).assign(year=lambda x: x["week"].dt.year,
+                                 month=lambda x: x["week"].dt.month, ly=lambda x: np.log(x["y"]))
     n = d.groupby(["series_id", "year"])["ly"].transform("count")
     d = d[n >= min_weeks_per_year]
     broken = unit_breaks(df)[["series_id", "year"]].drop_duplicates().assign(_b=True)
