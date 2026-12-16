@@ -34,6 +34,17 @@ Try it on the synthetic sample (needs Java 17 and `uv sync --extra spark`):
 uv run python scripts/build_silver.py --bronze sample/bronze --out /tmp/silver
 ```
 
+Run everything (silver, gold, quality checks, alert) in one go:
+
+```bash
+uv run python scripts/run_pipeline.py --bronze sample/bronze --work /tmp/lake \
+  --as-of 2025-10-30 --accept bronze_failed_series
+```
+
+`--accept` lists checks whose failure is expected: the sample contains one planted failed
+download so the check has something to catch. A scheduled GitHub Actions run (`daily.yml`) does
+this every day on the synthetic sample; real data is never used in CI.
+
 Silver rules: ids come from the series key; the newest fetched copy of a day wins; district and
 crop names collapse to the most common spelling per id; prices far from their own rolling median
 (5x), non-positive prices and modal prices outside min/max are *flagged*, never deleted. Tables are
