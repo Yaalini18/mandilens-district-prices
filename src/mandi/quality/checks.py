@@ -89,10 +89,17 @@ def check_price_range(fact: DataFrame, low: float = 1.0, high: float = 500_000.0
 
 def check_dimension_coverage(fact: DataFrame, dim_district: DataFrame,
                              dim_commodity: DataFrame) -> list[CheckResult]:
-    orphan_d = (fact.where("level = 'district'").select("district_id").distinct()
-                .join(dim_district.select("district_id"), "district_id", "left_anti").count())
-    orphan_c = (fact.select("commodity_id").distinct()
-                .join(dim_commodity.select("commodity_id"), "commodity_id", "left_anti").count())
+    """Every id used in the fact table exists in its dimension.
+
+    The id lists are tiny (tens to hundreds), so they are collected and compared as sets; two
+    Spark anti-joins on such small inputs cost seconds for nothing.
+    """
+    def ids(df: DataFrame, col: str) -> set:
+        return {r[0] for r in df.select(col).distinct().collect()}
+
+    orphan_d = len(ids(fact.where("level = 'district'"), "district_id")
+                   - ids(dim_district, "district_id"))
+    orphan_c = len(ids(fact, "commodity_id") - ids(dim_commodity, "commodity_id"))
     return [CheckResult("fact_districts_in_dim", "error", orphan_d == 0, orphan_d, "== 0",
                         f"{orphan_d} district ids missing from dim_district"),
             CheckResult("fact_commodities_in_dim", "error", orphan_c == 0, orphan_c, "== 0",

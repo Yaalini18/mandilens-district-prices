@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from pathlib import Path
 
+from pyspark import StorageLevel
 from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 from pyspark.sql import types as T
@@ -41,21 +42,23 @@ SERIES_KEY = ["level", "state_id", "district_id", "commodity_id"]
 NATURAL_KEY = ["level", "state_id", "district_id", "commodity_id", "date"]
 
 
-def read_bronze(spark: SparkSession, bronze: Path, endpoint: str) -> DataFrame:
-    """Explode the raw series into one row per day; ids come from the series key.
+def read_all(spark: SparkSession, bronze: Path) -> DataFrame:
+    """Parse every downloaded series once: one row per day, for prices and quantities alike.
 
-    The key is the reliable source for ids: district-level price rows carry no state fields.
+    Ids come from the series key: district-level price rows carry no state fields. The result is
+    persisted because several steps read it (name lookups, unit-switch statistics, both
+    endpoints); without that, Spark re-parses the JSON every time.
     """
     raw = spark.read.schema(BRONZE).json(str(bronze / "data"))
     parts = F.split("key", r"\|")
     df = (raw.withColumn("endpoint", parts[0])
-          .where(F.col("endpoint") == endpoint)
           .withColumn("state_id", parts[1].cast("int"))
           .withColumn("district_id", parts[2].cast("int"))
           .withColumn("commodity_id", parts[3].cast("int"))
           .select("endpoint", "state_id", "district_id", "commodity_id", "fetched_at",
                   F.explode("data").alias("r")))
-    return df.select(
+    flat = df.select(
+        "endpoint",
         F.when(F.col("district_id") == 0, "state").otherwise("district").alias("level"),
         "state_id",
         F.when(F.col("district_id") == 0, F.lit(None)).otherwise(F.col("district_id"))
@@ -68,6 +71,14 @@ def read_bronze(spark: SparkSession, bronze: Path, endpoint: str) -> DataFrame:
         F.col("r.p_modal").alias("p_modal"), F.col("r.qty").alias("qty"),
         F.to_timestamp("fetched_at").alias("fetched_at"),
     )
+    return flat.persist(StorageLevel.MEMORY_AND_DISK)
+
+
+def read_bronze(spark: SparkSession, bronze: Path, endpoint: str,
+                flat: DataFrame | None = None) -> DataFrame:
+    """Rows of one endpoint. Pass `flat` (from read_all) to share one parse between endpoints."""
+    flat = flat if flat is not None else read_all(spark, bronze)
+    return flat.where(F.col("endpoint") == endpoint).drop("endpoint")
 
 
 def canonical_names(df: DataFrame, id_col: str, name_col: str) -> DataFrame:
@@ -120,8 +131,8 @@ def _with_names(df: DataFrame) -> DataFrame:
             .drop("commodity_raw", "district_raw"))
 
 
-def build_prices(spark: SparkSession, bronze: Path) -> DataFrame:
-    df = _with_names(read_bronze(spark, bronze, "prices"))
+def build_prices(spark: SparkSession, bronze: Path, flat: DataFrame | None = None) -> DataFrame:
+    df = _with_names(read_bronze(spark, bronze, "prices", flat))
     df = fix_unit_switch(dedupe(df.drop("qty"), "p_modal"))
     series = Window.partitionBy("level", "state_id", "district_id", "commodity_id").orderBy("date")
     around = series.rowsBetween(-WINDOW_DAYS, WINDOW_DAYS)
@@ -143,14 +154,19 @@ def build_prices(spark: SparkSession, bronze: Path) -> DataFrame:
             .withColumn("year", F.year("date")))
 
 
-def build_quantities(spark: SparkSession, bronze: Path) -> DataFrame:
-    df = _with_names(read_bronze(spark, bronze, "quantities"))
+def build_quantities(spark: SparkSession, bronze: Path,
+                     flat: DataFrame | None = None) -> DataFrame:
+    df = _with_names(read_bronze(spark, bronze, "quantities", flat))
     df = dedupe(df.drop("p_min", "p_max", "p_modal"), "qty")
     return (df.withColumn("flag_nonpositive", F.col("qty").isNull() | (F.col("qty") <= 0))
             .withColumn("year", F.year("date")))
 
 
 def write_delta(df: DataFrame, path: Path) -> None:
-    """Overwrite a Delta table, split into one folder per year."""
-    (df.write.format("delta").mode("overwrite").option("overwriteSchema", "true")
-     .partitionBy("year").save(str(path)))
+    """Overwrite a Delta table, split into one folder per year.
+
+    Rows are grouped by year first so each year folder gets one or few files, not one per Spark
+    task (without it a 15 MB table was written as 125 files of about 120 KB).
+    """
+    (df.repartition("year").write.format("delta").mode("overwrite")
+     .option("overwriteSchema", "true").partitionBy("year").save(str(path)))

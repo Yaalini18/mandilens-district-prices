@@ -145,3 +145,13 @@ def test_old_series_and_ordinary_moves_are_left_alone(spark, tmp_path):
     _series(tmp_path, {"prices|33|5|78": old, "prices|33|6|78": calm})
     out = silver.build_prices(spark, tmp_path).collect()
     assert not any(r["flag_unit_rescaled"] for r in out)
+
+
+def test_sharing_one_parse_gives_the_same_tables(spark):
+    flat = silver.read_all(spark, SAMPLE)
+    shared_p, shared_q = silver.build_prices(spark, SAMPLE, flat), silver.build_quantities(
+        spark, SAMPLE, flat)
+    alone_p, alone_q = silver.build_prices(spark, SAMPLE), silver.build_quantities(spark, SAMPLE)
+    assert shared_p.exceptAll(alone_p).count() == 0 and alone_p.exceptAll(shared_p).count() == 0
+    assert shared_q.exceptAll(alone_q).count() == 0 and alone_q.exceptAll(shared_q).count() == 0
+    flat.unpersist()

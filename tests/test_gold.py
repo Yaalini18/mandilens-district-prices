@@ -58,6 +58,12 @@ def test_arrivals_joined_to_prices(spark, built):
     assert district.where("qty IS NULL").count() == 0  # every district price day has arrivals
 
 
+def test_state_level_rows_also_get_arrivals(spark, built):
+    """district_id is NULL at state level; a plain join key would never match it."""
+    f = table(spark, built[0], "fact_daily").where("level = 'state'")
+    assert f.count() > 0 and f.where("qty IS NULL").count() == 0
+
+
 def test_monthly_matches_daily_for_one_series(spark, built):
     gold_dir = built[0]
     f = table(spark, gold_dir, "fact_daily")

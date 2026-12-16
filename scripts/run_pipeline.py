@@ -37,10 +37,12 @@ def main() -> None:
         print(f"{name}: {timings[name]}s", flush=True)
         return out
 
+    flat = silver.read_all(spark, bronze)  # parse the raw JSON once; both endpoints share it
     timed("silver_prices", lambda: silver.write_delta(
-        silver.build_prices(spark, bronze), work / "silver" / "prices"))
+        silver.build_prices(spark, bronze, flat), work / "silver" / "prices"))
     timed("silver_quantities", lambda: silver.write_delta(
-        silver.build_quantities(spark, bronze), work / "silver" / "quantities"))
+        silver.build_quantities(spark, bronze, flat), work / "silver" / "quantities"))
+    flat.unpersist()
     counts = timed("gold", lambda: gold.build_gold(spark, work / "silver", work / "gold"))
     previous = work / "run_record.json"
     rows_before = (json.loads(previous.read_text())["rows"].get("fact_daily")

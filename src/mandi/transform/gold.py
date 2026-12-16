@@ -7,6 +7,8 @@
 """
 from __future__ import annotations
 
+from functools import reduce
+from operator import and_
 from pathlib import Path
 
 from pyspark.sql import DataFrame, SparkSession
@@ -24,8 +26,12 @@ def build_fact_daily(prices: DataFrame, quantities: DataFrame) -> DataFrame:
     Keeping the row (with `price_suspect`) means 'no price today' stays visible, while averages
     and models never see a x10 typo.
     """
-    qty = quantities.select(*NATURAL_KEY, "qty", F.col("flag_nonpositive").alias("qty_suspect"))
-    df = prices.join(qty, NATURAL_KEY, "left")
+    # Null-safe on every key: district_id is NULL for state-level rows, and a plain equality join
+    # never matches NULL with NULL (state rows silently got no arrivals before this).
+    qty = quantities.select(*[F.col(k).alias(f"q_{k}") for k in NATURAL_KEY], "qty",
+                            F.col("flag_nonpositive").alias("qty_suspect"))
+    cond = reduce(and_, [F.col(k).eqNullSafe(F.col(f"q_{k}")) for k in NATURAL_KEY])
+    df = prices.join(qty, cond, "left").drop(*[f"q_{k}" for k in NATURAL_KEY])
     return df.select(
         "level", "state_id", "district_id", "district", "commodity_id", "commodity", "date",
         "year",
