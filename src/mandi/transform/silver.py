@@ -1,0 +1,117 @@
+"""Bronze -> silver: typed, de-duplicated, consistently named, with problems flagged (not deleted).
+
+Bronze = raw JSON lines, one line per downloaded series: {key, fetched_at, data: [rows]}.
+Silver = one tidy row per (level, state, district, crop, day), as Delta tables.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from pyspark.sql import DataFrame, SparkSession, Window
+from pyspark.sql import functions as F
+from pyspark.sql import types as T
+
+# One schema for all four response shapes; fields a shape lacks simply come back null.
+ROW = T.StructType([
+    T.StructField("t", T.StringType()), T.StructField("cmdty", T.StringType()),
+    T.StructField("state_id", T.IntegerType()), T.StructField("state", T.StringType()),
+    T.StructField("district_id", T.IntegerType()), T.StructField("district", T.StringType()),
+    T.StructField("p_min", T.DoubleType()), T.StructField("p_max", T.DoubleType()),
+    T.StructField("p_modal", T.DoubleType()), T.StructField("qty", T.DoubleType()),
+])
+BRONZE = T.StructType([
+    T.StructField("key", T.StringType()), T.StructField("fetched_at", T.StringType()),
+    T.StructField("data", T.ArrayType(ROW)),
+])
+
+OUTLIER_RATIO = 5.0   # price this many times above/below its own recent median is suspect
+WINDOW_DAYS = 15      # rows either side of a day used for that median
+
+NATURAL_KEY = ["level", "state_id", "district_id", "commodity_id", "date"]
+
+
+def read_bronze(spark: SparkSession, bronze: Path, endpoint: str) -> DataFrame:
+    """Explode the raw series into one row per day; ids come from the series key.
+
+    The key is the reliable source for ids: district-level price rows carry no state fields.
+    """
+    raw = spark.read.schema(BRONZE).json(str(bronze / "data"))
+    parts = F.split("key", r"\|")
+    df = (raw.withColumn("endpoint", parts[0])
+          .where(F.col("endpoint") == endpoint)
+          .withColumn("state_id", parts[1].cast("int"))
+          .withColumn("district_id", parts[2].cast("int"))
+          .withColumn("commodity_id", parts[3].cast("int"))
+          .select("endpoint", "state_id", "district_id", "commodity_id", "fetched_at",
+                  F.explode("data").alias("r")))
+    return df.select(
+        F.when(F.col("district_id") == 0, "state").otherwise("district").alias("level"),
+        "state_id",
+        F.when(F.col("district_id") == 0, F.lit(None)).otherwise(F.col("district_id"))
+        .alias("district_id"),
+        "commodity_id",
+        F.col("r.cmdty").alias("commodity_raw"),
+        F.col("r.district").alias("district_raw"),
+        F.to_date("r.t").alias("date"),
+        F.col("r.p_min").alias("p_min"), F.col("r.p_max").alias("p_max"),
+        F.col("r.p_modal").alias("p_modal"), F.col("r.qty").alias("qty"),
+        F.to_timestamp("fetched_at").alias("fetched_at"),
+    )
+
+
+def canonical_names(df: DataFrame, id_col: str, name_col: str) -> DataFrame:
+    """Most common cleaned spelling per id -> one official name per id.
+
+    Names like 'SALEM', 'Salem ' and 'Sale' are all rows with district_id 608; the id wins.
+    """
+    cleaned = df.where(F.col(id_col).isNotNull() & F.col(name_col).isNotNull()).select(
+        id_col, F.initcap(F.trim(F.col(name_col))).alias("name"))
+    counts = cleaned.groupBy(id_col, "name").count()
+    w = Window.partitionBy(id_col).orderBy(F.desc("count"), F.asc("name"))
+    return (counts.withColumn("rn", F.row_number().over(w)).where("rn = 1")
+            .select(id_col, F.col("name").alias(name_col.replace("_raw", ""))))
+
+
+def dedupe(df: DataFrame, tie_break: str) -> DataFrame:
+    """One row per natural key: keep the most recently fetched copy (ties: highest `tie_break`)."""
+    w = Window.partitionBy(*NATURAL_KEY).orderBy(F.desc("fetched_at"), F.desc_nulls_last(tie_break))
+    return df.withColumn("_rn", F.row_number().over(w)).where("_rn = 1").drop("_rn")
+
+
+def _with_names(df: DataFrame) -> DataFrame:
+    commodities = canonical_names(df, "commodity_id", "commodity_raw")
+    districts = canonical_names(df, "district_id", "district_raw")
+    return (df.join(commodities, "commodity_id", "left")
+            .join(districts, "district_id", "left")
+            .drop("commodity_raw", "district_raw"))
+
+
+def build_prices(spark: SparkSession, bronze: Path) -> DataFrame:
+    df = _with_names(read_bronze(spark, bronze, "prices"))
+    df = dedupe(df.drop("qty"), "p_modal")
+    series = Window.partitionBy("level", "state_id", "district_id", "commodity_id").orderBy("date")
+    around = series.rowsBetween(-WINDOW_DAYS, WINDOW_DAYS)
+    median = F.percentile_approx("p_modal", 0.5).over(around)
+    return (df.withColumn("rolling_median", median)
+            .withColumn("flag_nonpositive", F.col("p_modal").isNull() | (F.col("p_modal") <= 0))
+            .withColumn("flag_outlier",
+                        (F.col("p_modal") >= OUTLIER_RATIO * F.col("rolling_median"))
+                        | (F.col("p_modal") <= F.col("rolling_median") / OUTLIER_RATIO))
+            .withColumn("flag_modal_outside_range",
+                        (F.col("p_modal") < F.col("p_min")) | (F.col("p_modal") > F.col("p_max")))
+            .withColumn("is_suspect", F.col("flag_nonpositive") | F.col("flag_outlier")
+                        | F.col("flag_modal_outside_range"))
+            .withColumn("year", F.year("date")))
+
+
+def build_quantities(spark: SparkSession, bronze: Path) -> DataFrame:
+    df = _with_names(read_bronze(spark, bronze, "quantities"))
+    df = dedupe(df.drop("p_min", "p_max", "p_modal"), "qty")
+    return (df.withColumn("flag_nonpositive", F.col("qty").isNull() | (F.col("qty") <= 0))
+            .withColumn("year", F.year("date")))
+
+
+def write_delta(df: DataFrame, path: Path) -> None:
+    """Overwrite a Delta table, split into one folder per year."""
+    (df.write.format("delta").mode("overwrite").option("overwriteSchema", "true")
+     .partitionBy("year").save(str(path)))

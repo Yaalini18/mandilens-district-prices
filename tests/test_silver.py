@@ -1,0 +1,92 @@
+"""Silver-layer tests. They start a local Spark, so they are slower (about 30 s)."""
+import json
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("pyspark")
+pytest.importorskip("delta")
+
+from mandi.spark import get_spark
+from mandi.transform import silver
+
+SAMPLE = Path(__file__).resolve().parents[1] / "sample" / "bronze"
+
+
+@pytest.fixture(scope="module")
+def spark():
+    s = get_spark("tests", shuffle_partitions=2)
+    yield s
+    s.stop()
+
+
+@pytest.fixture(scope="module")
+def sample_silver(spark, tmp_path_factory):
+    out = tmp_path_factory.mktemp("silver")
+    silver.write_delta(silver.build_prices(spark, SAMPLE), out / "prices")
+    silver.write_delta(silver.build_quantities(spark, SAMPLE), out / "quantities")
+    return out
+
+
+def load(spark, path):
+    return spark.read.format("delta").load(str(path))
+
+
+def test_one_row_per_natural_key(spark, sample_silver):
+    p = load(spark, sample_silver / "prices")
+    assert p.count() == 4856  # 4,896 raw rows minus 40 injected duplicates
+    assert p.select(*silver.NATURAL_KEY).distinct().count() == p.count()
+
+
+def test_state_rows_have_no_district_and_district_rows_have_one(spark, sample_silver):
+    p = load(spark, sample_silver / "prices")
+    assert p.where("level = 'state' AND district_id IS NOT NULL").count() == 0
+    assert p.where("level = 'district' AND district_id IS NULL").count() == 0
+    assert p.where("level = 'district' AND district IS NULL").count() == 0
+
+
+def test_spelling_variants_collapse_to_one_name_per_id(spark, sample_silver):
+    p = load(spark, sample_silver / "prices")
+    names = {r["district"] for r in p.where("level = 'district'").select("district").collect()}
+    assert names == {"Salem", "Erode", "Madurai", "Coimbatore"}
+
+
+def test_unit_typos_are_flagged_not_deleted(spark, sample_silver):
+    p = load(spark, sample_silver / "prices")
+    flagged = p.where("flag_outlier").collect()
+    assert len(flagged) == 6  # exactly the x10 typos injected into the sample
+    assert all(8 < r["p_modal"] / r["rolling_median"] < 12 for r in flagged)
+    assert p.where("is_suspect").count() == 6
+
+
+def test_quantities_built_and_unique(spark, sample_silver):
+    q = load(spark, sample_silver / "quantities")
+    assert q.count() > 0
+    assert q.select(*silver.NATURAL_KEY).distinct().count() == q.count()
+    assert q.where("flag_nonpositive").count() == 0
+
+
+def test_delta_is_partitioned_by_year(sample_silver):
+    assert (sample_silver / "prices" / "year=2025").is_dir()
+    assert (sample_silver / "prices" / "_delta_log").is_dir()
+
+
+def test_rebuilding_is_idempotent(spark, sample_silver):
+    silver.write_delta(silver.build_prices(spark, SAMPLE), sample_silver / "prices")
+    assert load(spark, sample_silver / "prices").count() == 4856
+
+
+def test_latest_fetched_copy_wins(spark, tmp_path):
+    def row(price):
+        return {"t": "2025-03-01", "cmdty": "Maize", "district_id": 5, "district": "salem ",
+                "p_min": 1, "p_max": 99, "p_modal": price}
+    lines = [{"key": "prices|33|5|4", "fetched_at": "2025-12-01T00:00:00+00:00",
+              "data": [row(10)]},
+             {"key": "prices|33|5|4", "fetched_at": "2025-12-09T00:00:00+00:00",
+              "data": [row(20)]}]
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "part-x.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines))
+    rows = silver.build_prices(spark, tmp_path).collect()
+    assert len(rows) == 1
+    assert rows[0]["p_modal"] == 20.0
+    assert rows[0]["district"] == "Salem"
