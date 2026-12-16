@@ -69,3 +69,18 @@ def test_monthly_matches_daily_for_one_series(spark, built):
                   "AND month = '2025-03-01'").collect()[0]
     assert row["avg_modal"] == pytest.approx(mean, abs=0.01)
     assert row["price_days"] == one.where("p_modal IS NOT NULL").count()
+
+
+def test_bad_min_max_blanks_min_max_but_keeps_modal(spark, built):
+    f = table(spark, built[0], "fact_daily")
+    # nothing in the sample has inconsistent min/max, so just check the rule on a made-up row
+    from pyspark.sql import Row
+    prices = spark.createDataFrame([Row(
+        level="district", state_id=33, district_id=5, district="Salem", commodity_id=4,
+        commodity="Maize", date=__import__("datetime").date(2025, 3, 1), year=2025, p_min=3000.0,
+        p_max=2000.0, p_modal=2500.0, is_suspect=False, flag_modal_outside_range=True,
+        flag_nonpositive=False)])
+    qty = f.limit(0).select("level", "state_id", "district_id", "commodity_id", "date", "qty") \
+        .withColumn("flag_nonpositive", f.qty.isNull())
+    row = gold.build_fact_daily(prices, qty).collect()[0]
+    assert row["p_modal"] == 2500.0 and row["p_min"] is None and row["p_max"] is None

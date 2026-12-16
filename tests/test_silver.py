@@ -90,3 +90,13 @@ def test_latest_fetched_copy_wins(spark, tmp_path):
     assert len(rows) == 1
     assert rows[0]["p_modal"] == 20.0
     assert rows[0]["district"] == "Salem"
+
+
+def test_swapped_min_max_does_not_make_the_modal_price_suspect(spark, tmp_path):
+    row = {"t": "2025-03-01", "cmdty": "Maize", "district_id": 5, "district": "Salem",
+           "p_min": 3000, "p_max": 2000, "p_modal": 2500}  # min and max entered the wrong way round
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "p.jsonl").write_text(json.dumps(
+        {"key": "prices|33|5|4", "fetched_at": "2025-12-01T00:00:00+00:00", "data": [row]}) + "\n")
+    r = silver.build_prices(spark, tmp_path).collect()[0]
+    assert r["flag_modal_outside_range"] and not r["is_suspect"]

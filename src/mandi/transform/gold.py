@@ -18,6 +18,9 @@ from mandi.transform.silver import NATURAL_KEY, write_delta
 def build_fact_daily(prices: DataFrame, quantities: DataFrame) -> DataFrame:
     """Join prices with arrivals on the natural key. Suspect prices become NULL, never 0.
 
+    Suspect modal price (null or far from its neighbours) blanks all three prices. An inconsistent
+    min/max (min > max, or modal outside) blanks only min and max; the modal price is kept.
+
     Keeping the row (with `price_suspect`) means 'no price today' stays visible, while averages
     and models never see a x10 typo.
     """
@@ -27,8 +30,10 @@ def build_fact_daily(prices: DataFrame, quantities: DataFrame) -> DataFrame:
         "level", "state_id", "district_id", "district", "commodity_id", "commodity", "date",
         "year",
         F.when(F.col("is_suspect"), None).otherwise(F.col("p_modal")).alias("p_modal"),
-        F.when(F.col("is_suspect"), None).otherwise(F.col("p_min")).alias("p_min"),
-        F.when(F.col("is_suspect"), None).otherwise(F.col("p_max")).alias("p_max"),
+        F.when(F.col("is_suspect") | F.col("flag_modal_outside_range"), None)
+        .otherwise(F.col("p_min")).alias("p_min"),
+        F.when(F.col("is_suspect") | F.col("flag_modal_outside_range"), None)
+        .otherwise(F.col("p_max")).alias("p_max"),
         F.when(F.coalesce("qty_suspect", F.lit(False)), None).otherwise(F.col("qty")).alias("qty"),
         F.col("is_suspect").alias("price_suspect"),
     )

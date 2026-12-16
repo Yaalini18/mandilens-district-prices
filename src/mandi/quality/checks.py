@@ -56,6 +56,21 @@ def check_suspect_share(fact: DataFrame, max_share: float = 0.01) -> CheckResult
                        f"<= {max_share}", f"{bad} of {n} price rows flagged as suspect")
 
 
+def check_unstable_series(fact: DataFrame, max_share: float = 0.05, max_series: int = 20
+                          ) -> CheckResult:
+    """Series where many prices look wrong, usually mixed units (e.g. per nut and per quintal).
+
+    A handful is normal for this source; a sudden jump in their number is what we want to see.
+    """
+    per_series = (fact.groupBy("level", "district_id", "commodity_id")
+                  .agg(F.avg(F.col("price_suspect").cast("double")).alias("share"),
+                       F.count("*").alias("n"))
+                  .where((F.col("share") > max_share) & (F.col("n") >= 30)))
+    n = per_series.count()
+    return CheckResult("unstable_series", "warn", n <= max_series, n, f"<= {max_series} series",
+                       f"{n} series have more than {max_share:.0%} suspect prices")
+
+
 def check_freshness(fact: DataFrame, as_of: date, max_lag_days: int = 3) -> CheckResult:
     """Latest price date vs the date we expect to have data for."""
     latest = fact.agg(F.max("date")).collect()[0][0]
@@ -104,7 +119,8 @@ def run_all(spark: SparkSession, bronze: Path, silver: Path, gold: Path, as_of: 
     results = [check_bronze_errors(bronze / "manifest.jsonl"),
                check_unique_keys(prices, "silver_prices"), check_unique_keys(qty, "silver_qty"),
                *check_not_null(fact, "fact_daily", ["date", "commodity_id", "level"]),
-               check_suspect_share(fact), check_freshness(fact, as_of, max_lag_days),
+               check_suspect_share(fact), check_unstable_series(fact),
+               check_freshness(fact, as_of, max_lag_days),
                check_price_range(fact),
                *check_dimension_coverage(fact, load(gold, "dim_district"),
                                          load(gold, "dim_commodity")),

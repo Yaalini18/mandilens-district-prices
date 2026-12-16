@@ -97,10 +97,13 @@ def build_prices(spark: SparkSession, bronze: Path) -> DataFrame:
             .withColumn("flag_outlier",
                         (F.col("p_modal") >= OUTLIER_RATIO * F.col("rolling_median"))
                         | (F.col("p_modal") <= F.col("rolling_median") / OUTLIER_RATIO))
+            # min/max entry problems (seen in the real data: min > max, modal outside the range).
+            # They make min/max untrustworthy but say nothing about the modal price itself.
             .withColumn("flag_modal_outside_range",
-                        (F.col("p_modal") < F.col("p_min")) | (F.col("p_modal") > F.col("p_max")))
-            .withColumn("is_suspect", F.col("flag_nonpositive") | F.col("flag_outlier")
-                        | F.col("flag_modal_outside_range"))
+                        (F.col("p_modal") < F.col("p_min")) | (F.col("p_modal") > F.col("p_max"))
+                        | (F.col("p_min") > F.col("p_max")))
+            # is_suspect = the modal price itself cannot be trusted
+            .withColumn("is_suspect", F.col("flag_nonpositive") | F.col("flag_outlier"))
             .withColumn("year", F.year("date")))
 
 

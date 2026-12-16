@@ -118,3 +118,12 @@ def test_telegram_sends_only_when_configured(monkeypatch):
     assert alerts.send_telegram("hi", "TOK", "42", transport=transport) is True
     assert sent == [("https://api.telegram.org/botTOK/sendMessage",
                      {"chat_id": "42", "text": "hi"})]
+
+
+def test_unstable_series_detected(spark):
+    # one series where 20% of 40 rows are suspect, one clean series
+    rows = [("district", 33, 1, 4, f"2025-01-{d:02d}", 10.0, d <= 8) for d in range(1, 31)]
+    rows += [("district", 33, 1, 4, f"2025-02-{d:02d}", 10.0, d <= 2) for d in range(1, 11)]
+    rows += [("district", 33, 2, 4, f"2025-01-{d:02d}", 10.0, False) for d in range(1, 31)]
+    r = checks.check_unstable_series(fact(spark, rows), max_share=0.05, max_series=0)
+    assert not r.passed and r.observed == 1
