@@ -96,3 +96,21 @@ def test_summary_counts_rows_and_dates(tmp_path):
     assert s["prices"]["rows"] == 5
     assert s["prices"]["series"] == {"ok": 2, "empty": 1}
     assert (s["prices"]["first_date"], s["prices"]["last_date"]) == ("2025-01-01", "2025-01-03")
+
+
+def test_prune_drops_districts_for_crops_empty_at_state_level(tmp_path):
+    bronze = Bronze(tmp_path, "r1")
+    plan = backfill.plan_prices(33, [10, 11], [1, 2])
+    state = [s for s in plan if s.district_id == 0]
+    backfill.run(make_client(server({1: 3})), bronze, state, START, END, FAR, log=lambda m: None)
+    kept = backfill.prune_to_active_crops(plan, bronze)
+    # crop 2 is empty statewide, so its district series are skipped; state rows always stay
+    assert {(s.district_id, s.commodity_id) for s in kept} == {(0, 1), (0, 2), (10, 1), (11, 1)}
+
+
+def test_prune_keeps_crops_whose_state_series_errored(tmp_path):
+    bronze = Bronze(tmp_path, "r1")
+    plan = backfill.plan_prices(33, [10], [1])
+    backfill.run(make_client(server({}, failing={1})), bronze,
+                 [s for s in plan if s.district_id == 0], START, END, FAR, log=lambda m: None)
+    assert len(backfill.prune_to_active_crops(plan, bronze)) == 2  # unknown is not "empty"

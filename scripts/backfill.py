@@ -34,8 +34,11 @@ def main() -> None:
     print(f"state {args.state_id}: {len(districts)} districts, {len(commodities)} commodities",
           flush=True)
 
-    print("pass 1: prices", flush=True)
-    backfill.run(client, bronze, backfill.plan_prices(args.state_id, districts, commodities),
+    print("pass 1a: state-level prices", flush=True)
+    plan = backfill.plan_prices(args.state_id, districts, commodities)
+    backfill.run(client, bronze, [s for s in plan if s.district_id == 0], start, end, deadline)
+    print("pass 1b: district prices, skipping crops with no state-level data", flush=True)
+    backfill.run(client, bronze, backfill.prune_to_active_crops(plan, bronze),
                  start, end, deadline)
     print("pass 2: quantities (only where prices exist)", flush=True)
     backfill.run(client, bronze, backfill.plan_quantities(bronze), start, end, deadline)
