@@ -34,8 +34,14 @@ def table(spark, root, name):
 
 def test_row_counts(built):
     _, counts = built
-    assert counts == {"fact_daily": 4856, "agg_monthly": 180, "dim_district": 4,
-                      "dim_commodity": 4}
+    # 18 series x 44 Monday-weeks (30 Dec 2024 .. 27 Oct 2025) = 792; x 10 months = 180
+    assert counts == {"fact_daily": 4856, "agg_weekly": 792, "agg_monthly": 180,
+                      "dim_district": 4, "dim_commodity": 4}
+
+
+def test_weeks_start_on_monday(spark, built):
+    w = table(spark, built[0], "agg_weekly")
+    assert w.where("dayofweek(week) != 2").count() == 0  # Spark: 1=Sunday, 2=Monday
 
 
 def test_suspect_prices_are_blank_not_zero(spark, built):
