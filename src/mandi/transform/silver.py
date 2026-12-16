@@ -26,6 +26,7 @@ BRONZE = T.StructType([
 
 OUTLIER_RATIO = 5.0   # price this many times above/below its own recent median is suspect
 WINDOW_DAYS = 15      # rows either side of a day used for that median
+PRICE_FLOOR = 1.0     # Rs/quintal; below this is a unit slip (e.g. a per-nut price in a quintal series)
 
 NATURAL_KEY = ["level", "state_id", "district_id", "commodity_id", "date"]
 
@@ -99,11 +100,13 @@ def build_prices(spark: SparkSession, bronze: Path) -> DataFrame:
                         | (F.col("p_modal") <= F.col("rolling_median") / OUTLIER_RATIO))
             # min/max entry problems (seen in the real data: min > max, modal outside the range).
             # They make min/max untrustworthy but say nothing about the modal price itself.
+            .withColumn("flag_below_floor", F.col("p_modal") < PRICE_FLOOR)
             .withColumn("flag_modal_outside_range",
                         (F.col("p_modal") < F.col("p_min")) | (F.col("p_modal") > F.col("p_max"))
                         | (F.col("p_min") > F.col("p_max")))
             # is_suspect = the modal price itself cannot be trusted
-            .withColumn("is_suspect", F.col("flag_nonpositive") | F.col("flag_outlier"))
+            .withColumn("is_suspect", F.col("flag_nonpositive") | F.col("flag_outlier")
+                        | F.col("flag_below_floor"))
             .withColumn("year", F.year("date")))
 
 

@@ -100,3 +100,14 @@ def test_swapped_min_max_does_not_make_the_modal_price_suspect(spark, tmp_path):
         {"key": "prices|33|5|4", "fetched_at": "2025-12-01T00:00:00+00:00", "data": [row]}) + "\n")
     r = silver.build_prices(spark, tmp_path).collect()[0]
     assert r["flag_modal_outside_range"] and not r["is_suspect"]
+
+
+def test_price_below_floor_is_suspect(spark, tmp_path):
+    rows = [{"t": f"2025-03-{d:02d}", "cmdty": "Coconut Seed", "district_id": 5, "district": "Erode",
+             "p_min": 0.5, "p_max": 1.0, "p_modal": 0.8 if d > 1 else 0.7} for d in range(1, 21)]
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "p.jsonl").write_text(json.dumps(
+        {"key": "prices|33|5|4", "fetched_at": "2025-12-01T00:00:00+00:00", "data": rows}) + "\n")
+    out = silver.build_prices(spark, tmp_path).collect()
+    # the whole series sits below Rs 1, so the rolling median cannot catch it; the floor does
+    assert all(r["is_suspect"] and r["flag_below_floor"] and not r["flag_outlier"] for r in out)

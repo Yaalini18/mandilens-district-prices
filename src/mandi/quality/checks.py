@@ -56,11 +56,12 @@ def check_suspect_share(fact: DataFrame, max_share: float = 0.01) -> CheckResult
                        f"<= {max_share}", f"{bad} of {n} price rows flagged as suspect")
 
 
-def check_unstable_series(fact: DataFrame, max_share: float = 0.05, max_series: int = 20
+def check_unstable_series(fact: DataFrame, max_share: float = 0.05, max_series: int = 100
                           ) -> CheckResult:
     """Series where many prices look wrong, usually mixed units (e.g. per nut and per quintal).
 
-    A handful is normal for this source; a sudden jump in their number is what we want to see.
+    The Tamil Nadu baseline is about 66 of ~2,800 series, so 100 is the alarm line: a sudden jump
+    in their number is what we want to see.
     """
     per_series = (fact.groupBy("level", "district_id", "commodity_id")
                   .agg(F.avg(F.col("price_suspect").cast("double")).alias("share"),
