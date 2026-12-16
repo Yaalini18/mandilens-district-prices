@@ -10,15 +10,8 @@ import pandas as pd
 
 from mandi.forecast import evaluate as ev
 from mandi.forecast import features as ft
+from mandi.forecast.data import load
 from mandi.forecast.select import select_series
-
-
-def load(weekly: Path, level: str) -> pd.DataFrame:
-    df = pd.read_parquet(weekly / level)
-    df["week"] = pd.to_datetime(df["week"])
-    df["district_id"] = df["district_id"].fillna(0).astype(int)
-    df["series_id"] = df["district_id"].astype(str) + "|" + df["commodity_id"].astype(str)
-    return df.rename(columns={"avg_modal": "y", "total_qty": "qty", "commodity_id": "crop_id"})
 
 
 def main() -> None:

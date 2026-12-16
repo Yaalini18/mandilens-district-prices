@@ -111,3 +111,37 @@ def test_price_below_floor_is_suspect(spark, tmp_path):
     out = silver.build_prices(spark, tmp_path).collect()
     # the whole series sits below Rs 1, so the rolling median cannot catch it; the floor does
     assert all(r["is_suspect"] and r["flag_below_floor"] and not r["flag_outlier"] for r in out)
+
+
+def _series(tmp_path, rows_by_key):
+    (tmp_path / "data").mkdir(exist_ok=True)
+    lines = [{"key": k, "fetched_at": "2025-12-01T00:00:00+00:00", "data": rows}
+             for k, rows in rows_by_key.items()]
+    (tmp_path / "data" / "p.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines))
+
+
+def _rows(start, n, price, did=5):
+    from datetime import timedelta
+    return [{"t": (start + timedelta(days=i)).isoformat(), "cmdty": "Tomato", "district_id": did,
+             "district": "Salem", "p_min": price, "p_max": price, "p_modal": price}
+            for i in range(n)]
+
+
+def test_new_2024_series_in_kg_are_rescaled_to_quintal(spark, tmp_path):
+    from datetime import date
+    kg = _rows(date(2024, 3, 1), 40, 25) + _rows(date(2024, 7, 8), 60, 2500)  # 100x switch
+    _series(tmp_path, {"prices|33|5|78": kg})
+    out = {r["date"]: r for r in silver.build_prices(spark, tmp_path).collect()}
+    assert out[date(2024, 3, 1)]["p_modal"] == 2500.0 and out[date(2024, 3, 1)]["flag_unit_rescaled"]
+    assert out[date(2024, 7, 8)]["p_modal"] == 2500.0 and not out[date(2024, 7, 8)]["flag_unit_rescaled"]
+    assert not any(r["is_suspect"] for r in out.values())  # the repaired series is now consistent
+
+
+def test_old_series_and_ordinary_moves_are_left_alone(spark, tmp_path):
+    from datetime import date
+    old = _rows(date(2015, 1, 1), 30, 2000) + _rows(date(2024, 3, 1), 40, 25) \
+        + _rows(date(2024, 7, 8), 60, 2500)  # has history before 2024: not repaired
+    calm = _rows(date(2024, 3, 1), 40, 2000, did=6) + _rows(date(2024, 7, 8), 60, 2400, did=6)
+    _series(tmp_path, {"prices|33|5|78": old, "prices|33|6|78": calm})
+    out = silver.build_prices(spark, tmp_path).collect()
+    assert not any(r["flag_unit_rescaled"] for r in out)

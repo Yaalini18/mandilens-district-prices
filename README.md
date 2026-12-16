@@ -50,6 +50,12 @@ crop names collapse to the most common spelling per id; prices far from their ow
 (5x), non-positive prices and modal prices outside min/max are *flagged*, never deleted. Tables are
 Delta, partitioned by year.
 
+## Results
+
+- Forecast evaluation (LightGBM vs baselines, walk-forward): [`docs/results/forecast.md`](docs/results/forecast.md)
+- Exploratory analysis (coverage, seasonality, volatility, arrivals): [`docs/results/eda.md`](docs/results/eda.md)
+- Source quirks found in the real data (unit switches, coverage jump): [`docs/data-source-notes.md`](docs/data-source-notes.md)
+
 ## Data and reproducibility
 The raw data is **not** in this repository (see `DATA_NOTICE.md` and
 `docs/decisions/0001-raw-data-stays-private.md`). Everything else is:

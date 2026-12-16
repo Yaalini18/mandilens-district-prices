@@ -48,3 +48,36 @@ The site's "Download Data" button needs an email one-time code on another host
 ## Open questions
 - Earliest date per series (a downloader should record min and max date per request).
 - Total rows (estimate after backfill).
+
+## Findings from the full Tamil Nadu download (Dec 2025 snapshot, data to 30 Oct 2025)
+
+Counts only; the prices themselves are private.
+
+**Size.** 1,528,763 price rows (2,842 district/crop series with data, 32 districts, 176 crops,
+2001-03 to 2025-10) and 1,220,596 arrivals rows. No duplicate rows in the real source (the
+synthetic sample has some on purpose, to exercise the de-duplication).
+
+**Coverage jumped in 2024.** District series reporting per year: about 250 in 2023, about 2,100
+in 2024. Most of the new series are short, so only 84 series (74 district, 10 state-level) have
+enough steady history to forecast. Even among series with 2+ years of history, the median share
+of weeks with a price is only 22%.
+
+**Unit switch on 8 July 2024.** Series that first appeared in 2024 are in Rs/kg up to 7 July
+2024 and Rs/quintal from 8 July on. About 1,100 series step by about 100x on that same day
+(daily medians sit at 0.011x their later level through 7 July and 1.1x from 8 July). Silver
+repairs this narrowly and visibly: only series with no data before 2024 whose post-switch
+median is 30-300x their pre-switch median get their earlier values multiplied by 100, and each
+repaired row is marked `flag_unit_rescaled`. Result: 22,543 rows in 1,208 series repaired;
+suspect-price rows fell from about 13,000 to 8,457. The forecast result did not change, because
+the forecast series all pre-date 2024.
+
+**Other unit problems.** A price below Rs 1 per quintal is never real (Coconut Seed, 2015-16,
+per-nut prices in a per-quintal series); silver flags it. After the repair, 70 series across 41
+crops still show a sustained 20x level shift (for example short per-kg stretches inside 2024 in
+state-level aggregates such as red chilli). They are reported, not repaired.
+
+**Min/max entry errors.** 1,842 rows have min above max. Silver flags them and blanks min and max
+in gold, but keeps the modal price (the modal price itself is fine in these rows).
+
+**Arrivals.** No clean unit step, but rows are missing from about 1 July to 4 August 2024 and the
+typical per-row volume drops afterwards. Not repaired; arrivals are used only as a weak feature.

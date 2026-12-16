@@ -5,6 +5,7 @@ Silver = one tidy row per (level, state, district, crop, day), as Delta tables.
 """
 from __future__ import annotations
 
+from datetime import date, timedelta
 from pathlib import Path
 
 from pyspark.sql import DataFrame, SparkSession, Window
@@ -27,6 +28,15 @@ BRONZE = T.StructType([
 OUTLIER_RATIO = 5.0   # price this many times above/below its own recent median is suspect
 WINDOW_DAYS = 15      # rows either side of a day used for that median
 PRICE_FLOOR = 1.0     # Rs/quintal; below this is a unit slip (e.g. a per-nut price in a quintal series)
+
+# Series that first appeared in 2024 report Rs/kg up to 7 Jul 2024 and Rs/quintal from 8 Jul on.
+# In the real Tamil Nadu data ~1,100 series step by ~100x on that same day (daily medians sit at
+# 0.011x their later level through 7 Jul and 1.1x from 8 Jul).
+UNIT_SWITCH_DATE = date(2024, 7, 8)
+NEW_SERIES_FROM = date(2024, 1, 1)
+SWITCH_RATIO = (30.0, 300.0)   # post/pre median must look like kg -> quintal (100x) to repair
+KG_TO_QUINTAL = 100.0
+SERIES_KEY = ["level", "state_id", "district_id", "commodity_id"]
 
 NATURAL_KEY = ["level", "state_id", "district_id", "commodity_id", "date"]
 
@@ -79,6 +89,29 @@ def dedupe(df: DataFrame, tie_break: str) -> DataFrame:
     return df.withColumn("_rn", F.row_number().over(w)).where("_rn = 1").drop("_rn")
 
 
+def fix_unit_switch(df: DataFrame) -> DataFrame:
+    """Rescale Rs/kg values to Rs/quintal for series that switched unit on UNIT_SWITCH_DATE.
+
+    Deliberately narrow: only series with no data before 2024, whose median price in the 12 weeks
+    after the switch is 30-300x their median before it. Repaired rows are marked, never silent.
+    """
+    pre = F.col("date") < F.lit(UNIT_SWITCH_DATE)
+    post = (~pre) & (F.col("date") < F.lit(UNIT_SWITCH_DATE + timedelta(weeks=12)))
+    stats = df.groupBy(*SERIES_KEY).agg(
+        F.min("date").alias("_first"),
+        F.percentile_approx(F.when(pre, F.col("p_modal")), 0.5).alias("_pre"),
+        F.percentile_approx(F.when(post, F.col("p_modal")), 0.5).alias("_post"))
+    ratio = F.col("_post") / F.col("_pre")
+    repair = stats.where((F.col("_first") >= F.lit(NEW_SERIES_FROM))
+                         & ratio.between(*SWITCH_RATIO)).select(*SERIES_KEY, F.lit(True).alias("_fix"))
+    d = df.join(repair, SERIES_KEY, "left")
+    rescale = F.col("_fix").isNotNull() & (F.col("date") < F.lit(UNIT_SWITCH_DATE))
+    out = d.withColumn("flag_unit_rescaled", rescale)
+    for c in ("p_min", "p_max", "p_modal"):
+        out = out.withColumn(c, F.when(rescale, F.col(c) * KG_TO_QUINTAL).otherwise(F.col(c)))
+    return out.drop("_fix")
+
+
 def _with_names(df: DataFrame) -> DataFrame:
     commodities = canonical_names(df, "commodity_id", "commodity_raw")
     districts = canonical_names(df, "district_id", "district_raw")
@@ -89,7 +122,7 @@ def _with_names(df: DataFrame) -> DataFrame:
 
 def build_prices(spark: SparkSession, bronze: Path) -> DataFrame:
     df = _with_names(read_bronze(spark, bronze, "prices"))
-    df = dedupe(df.drop("qty"), "p_modal")
+    df = fix_unit_switch(dedupe(df.drop("qty"), "p_modal"))
     series = Window.partitionBy("level", "state_id", "district_id", "commodity_id").orderBy("date")
     around = series.rowsBetween(-WINDOW_DAYS, WINDOW_DAYS)
     median = F.percentile_approx("p_modal", 0.5).over(around)
