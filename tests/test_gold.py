@@ -1,0 +1,65 @@
+"""Gold-layer tests (local Spark; they reuse the synthetic sample)."""
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("pyspark")
+pytest.importorskip("delta")
+
+from mandi.spark import get_spark
+from mandi.transform import gold, silver
+
+SAMPLE = Path(__file__).resolve().parents[1] / "sample" / "bronze"
+
+
+@pytest.fixture(scope="module")
+def spark():
+    s = get_spark("tests-gold", shuffle_partitions=2)
+    yield s
+    s.stop()
+
+
+@pytest.fixture(scope="module")
+def built(spark, tmp_path_factory):
+    root = tmp_path_factory.mktemp("lake")
+    silver.write_delta(silver.build_prices(spark, SAMPLE), root / "silver" / "prices")
+    silver.write_delta(silver.build_quantities(spark, SAMPLE), root / "silver" / "quantities")
+    counts = gold.build_gold(spark, root / "silver", root / "gold")
+    return root / "gold", counts
+
+
+def table(spark, root, name):
+    return spark.read.format("delta").load(str(root / name))
+
+
+def test_row_counts(built):
+    _, counts = built
+    assert counts == {"fact_daily": 4856, "agg_monthly": 180, "dim_district": 4,
+                      "dim_commodity": 4}
+
+
+def test_suspect_prices_are_blank_not_zero(spark, built):
+    f = table(spark, built[0], "fact_daily")
+    bad = f.where("price_suspect").collect()
+    assert len(bad) == 6
+    assert all(r["p_modal"] is None for r in bad)
+    assert f.where("p_modal = 0").count() == 0
+
+
+def test_arrivals_joined_to_prices(spark, built):
+    f = table(spark, built[0], "fact_daily")
+    district = f.where("level = 'district'")
+    assert district.where("qty IS NULL").count() == 0  # every district price day has arrivals
+
+
+def test_monthly_matches_daily_for_one_series(spark, built):
+    gold_dir = built[0]
+    f = table(spark, gold_dir, "fact_daily")
+    m = table(spark, gold_dir, "agg_monthly")
+    one = f.where("level = 'district' AND district = 'Salem' AND commodity = 'Maize' "
+                  "AND date >= '2025-03-01' AND date < '2025-04-01'")
+    mean = one.agg({"p_modal": "avg"}).collect()[0][0]
+    row = m.where("level = 'district' AND district = 'Salem' AND commodity = 'Maize' "
+                  "AND month = '2025-03-01'").collect()[0]
+    assert row["avg_modal"] == pytest.approx(mean, abs=0.01)
+    assert row["price_days"] == one.where("p_modal IS NOT NULL").count()
