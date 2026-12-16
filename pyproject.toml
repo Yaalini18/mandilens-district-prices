@@ -13,6 +13,8 @@ dependencies = [
 [project.optional-dependencies]
 # Heavy; only needed for the Spark/Delta stages (not for ingestion or the coverage probe)
 spark = ["pyspark==3.5.3", "delta-spark==3.2.1"]
+# Forecasting stage
+ml = ["lightgbm>=4.5", "scikit-learn>=1.5", "matplotlib>=3.9"]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
