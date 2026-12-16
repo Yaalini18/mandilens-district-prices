@@ -4,7 +4,8 @@ from __future__ import annotations
 from pyspark.sql import SparkSession
 
 
-def get_spark(app: str = "mandilens", shuffle_partitions: int = 8) -> SparkSession:
+def get_spark(app: str = "mandilens", shuffle_partitions: int = 8,
+              conf: dict[str, str] | None = None) -> SparkSession:
     """Local Spark. Small data, so few shuffle partitions (the default 200 would be mostly empty)."""
     from delta import configure_spark_with_delta_pip
 
@@ -18,6 +19,8 @@ def get_spark(app: str = "mandilens", shuffle_partitions: int = 8) -> SparkSessi
         .config("spark.ui.showConsoleProgress", "false")
         .config("spark.sql.session.timeZone", "UTC")
     )
+    for key, value in (conf or {}).items():  # tuning experiments override anything above
+        builder = builder.config(key, value)
     spark = configure_spark_with_delta_pip(builder).getOrCreate()
     spark.sparkContext.setLogLevel("ERROR")
     return spark
