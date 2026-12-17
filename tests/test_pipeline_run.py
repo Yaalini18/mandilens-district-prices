@@ -43,3 +43,23 @@ def test_serving_database_answers_every_gold_question_on_the_sample(tmp_path):
     for q in questions:
         rows = engine.run(q["gold_sql"]).rows
         assert rows and not all(v is None for r in rows for v in r), q["question"]
+
+
+def test_committed_sample_gold_csvs_match_a_fresh_pipeline_run(tmp_path):
+    """sample/gold (used by the app and its tests) must not drift from what the pipeline produces."""
+    pytest.importorskip("duckdb")
+    pytest.importorskip("deltalake")
+    import duckdb
+
+    from mandi.ai.engine import build_serving_db, build_serving_db_from_csv
+
+    assert run(tmp_path, "--accept", "bronze_failed_series").returncode == 0
+    build_serving_db(tmp_path / "gold", tmp_path / "fresh.duckdb")
+    build_serving_db_from_csv(ROOT / "sample" / "gold", tmp_path / "committed.duckdb")
+    fresh = duckdb.connect(str(tmp_path / "fresh.duckdb"), read_only=True)
+    committed = duckdb.connect(str(tmp_path / "committed.duckdb"), read_only=True)
+    for table, column in (("fact_daily", "p_modal"), ("fact_daily", "qty"), ("fact_daily", "p_min"),
+                          ("agg_weekly", "avg_modal"), ("agg_monthly", "total_qty"),
+                          ("dim_district", "district_id"), ("dim_commodity", "commodity_id")):
+        sql = f"SELECT COUNT(*), COUNT({column}), ROUND(SUM({column}), 3) FROM {table}"
+        assert fresh.execute(sql).fetchall() == committed.execute(sql).fetchall(), (table, column)

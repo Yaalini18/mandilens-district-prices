@@ -1,0 +1,3 @@
+# Dependencies for the dashboard (used by Streamlit Community Cloud and the Dockerfile).
+# Local development uses uv and pyproject.toml instead.
+.[app]

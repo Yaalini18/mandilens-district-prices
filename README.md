@@ -50,6 +50,23 @@ crop names collapse to the most common spelling per id; prices far from their ow
 (5x), non-positive prices and modal prices outside min/max are *flagged*, never deleted. Tables are
 Delta, partitioned by year.
 
+## The app
+
+A dashboard (Streamlit) and a JSON API (FastAPI) over the gold tables. By default they load the
+committed **synthetic sample** (`sample/gold`), so they run anywhere with no Spark and no data.
+
+```bash
+uv sync --extra app
+uv run streamlit run app/streamlit_app.py                  # dashboard at http://localhost:8501
+uv run uvicorn --factory mandi.api.app:app_from_env        # API; interactive docs at /docs
+```
+
+Use your own (private) data: build a serving database with `scripts/build_serving_db.py`, then set
+`MANDI_DB=/path/serving.duckdb` (and `MANDI_SOURCE="Private data"`). Turn on the live "Ask" tab by
+starting a local model server and setting `MANDI_LLM_URL=http://127.0.0.1:8080` (see
+`docs/results/ai.md`); without it that tab shows recorded answers. `Dockerfile` and
+`docs/deploy.md` cover containers and free hosting. Never deploy a public copy with `MANDI_DB` set.
+
 ## Results
 
 - Forecast evaluation (LightGBM vs baselines, walk-forward): [`docs/results/forecast.md`](docs/results/forecast.md)

@@ -19,6 +19,9 @@ ml = ["lightgbm>=4.5", "scikit-learn>=1.5", "matplotlib>=3.9"]
 ai = ["duckdb>=1.1", "sqlglot>=25", "deltalake>=0.20"]
 # Local model server for "ask your data" (compiled from source; needs gcc and cmake)
 llm = ["llama-cpp-python[server]>=0.3"]
+# Web app: API + dashboard
+app = ["fastapi>=0.115", "uvicorn>=0.30", "streamlit>=1.40", "pandas>=2.2", "duckdb>=1.1",
+       "sqlglot>=25"]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
