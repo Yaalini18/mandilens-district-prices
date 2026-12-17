@@ -43,3 +43,12 @@ def test_the_readme_headline_numbers_match_the_results_pages():
     assert "21/30" in readme and "21/30" in results["ai.md"]
     assert "65.6 s" in readme and "65.6 s" in results["spark-tuning.md"]
     assert "78.0 s" in readme and "78.0 s" in results["spark-tuning.md"]
+
+
+def test_the_public_eda_report_has_counts_only():
+    """Price-derived per-crop tables belong in the private report, not in the repository."""
+    text = (ROOT / "docs" / "results" / "eda.md").read_text()
+    for forbidden in ("Seasonality (", "Volatility (", "Long-run price growth", "Price vs arrivals",
+                      "Gaps between districts", "peak", "trough", "₹"):
+        assert forbidden not in text, forbidden
+    assert "counts only" in text

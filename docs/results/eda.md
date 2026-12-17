@@ -1,6 +1,6 @@
-# Exploratory analysis (Tamil Nadu weekly prices)
+# Exploratory analysis (Tamil Nadu weekly prices): counts only
 
-Aggregate findings only. Charts built from the real data are kept private.
+Only counts and shares of reporting are published here. Price-derived statistics (seasonality, volatility, price/arrivals relationship, long-run growth, gaps between districts) and all charts are computed from the private data into a private report, because the reuse terms of the source could not be verified. `scripts/run_eda.py` regenerates both.
 
 ## 1. Coverage: the source changed in 2024
 
@@ -34,81 +34,10 @@ Aggregate findings only. Charts built from the real data are kept private.
 
 There are 2,659 district series in total. 17% have less than a year of history and 32% stopped reporting more than 8 weeks before the data ends. Among the 598 series with at least 2 years of history, the typical (median) share of weeks with a price is 22% (quartiles 8% to 51%); 26% report in at least half of their weeks.
 
-## 2. Seasonality (state level, trend removed)
+## 2. What can be forecast
 
-| crop | peak | trough | swing |
-|---|---|---|---|
-| Bajra (pearl Millet/cumbu) | Nov | Jan | 11% |
-| Banana | Nov | Apr | 7% |
-| Chili Red | Mar | Jul | 14% |
-| Coconut | Mar | Jan | 21% |
-| Groundnut | Aug | Jan | 8% |
-| Jowar (sorghum) | Nov | Jan | 16% |
-| Maize | Aug | Jan | 15% |
-| Paddy(dhan)(common) | Dec | Mar | 14% |
-| Ragi (finger Millet) | Dec | Jan | 9% |
-| Tamarind Fruit | Sep | Apr | 13% |
+74 district series (28 districts) and 10 state-level series have at least 2 to 3 years of history, report often enough and still report at the end of the data; together they cover 12 crops. Everything else is too sparse for a weekly forecast.
 
-`swing` = how much higher the peak month is than the trough month. Series-years that contain a unit switch are left out.
+## 3. Unit switches
 
-## 3. Volatility (std of 4-week log price change)
-
-| crop | volatility |
-|---|---|
-| Tamarind Fruit | 0.214 |
-| Coconut | 0.202 |
-| Tapioca | 0.191 |
-| Bottle Gourd | 0.179 |
-| Chili Red | 0.174 |
-| Banana | 0.159 |
-| Jowar (sorghum) | 0.135 |
-| Groundnut | 0.116 |
-| Ragi (finger Millet) | 0.103 |
-| Bajra (pearl Millet/cumbu) | 0.102 |
-| Paddy(dhan)(common) | 0.097 |
-| Maize | 0.089 |
-
-## 4. Price vs arrivals (Spearman, weekly changes)
-
-| crop | correlation |
-|---|---|
-| Bottle Gourd | -0.15 |
-| Tapioca | -0.10 |
-| Banana | -0.05 |
-| Groundnut | -0.01 |
-| Tamarind Fruit | +0.01 |
-| Paddy(dhan)(common) | +0.03 |
-| Jowar (sorghum) | +0.03 |
-| Maize | +0.03 |
-| Coconut | +0.03 |
-| Bajra (pearl Millet/cumbu) | +0.05 |
-| Ragi (finger Millet) | +0.08 |
-
-Negative = more arrivals tend to come with lower prices. District series only; weekly arrivals are a patchy measure in this source.
-
-## 5. Long-run price growth (state level, per year)
-
-| crop | growth |
-|---|---|
-| Tamarind Fruit | +14.0% |
-| Chili Red | +10.0% |
-| Ragi (finger Millet) | +9.1% |
-| Banana | +9.0% |
-| Jowar (sorghum) | +8.6% |
-| Maize | +7.6% |
-| Bajra (pearl Millet/cumbu) | +7.0% |
-| Paddy(dhan)(common) | +5.8% |
-| Groundnut | +5.1% |
-| Coconut | +1.3% |
-
-State-level crops with a sustained level shift of more than 20x in their history are left out (a 100x unit switch would pose as growth): none among these crops. After the silver-layer repair, 70 series across 41 crops still show such a shift (all levels).
-
-## 6. Gaps between districts (typical CV of same-week prices)
-
-| crop | CV |
-|---|---|
-| Coconut | 39% |
-| Groundnut | 17% |
-| Paddy(dhan)(common) | 13% |
-| Ragi (finger Millet) | 10% |
-| Maize | 7% |
+70 series across 41 crops still show a sustained level shift of more than 20x after the silver-layer repair (a level that moves by more than 20x and stays there is treated as a unit switch).

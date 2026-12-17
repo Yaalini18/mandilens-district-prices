@@ -1,4 +1,4 @@
-"""EDA on the weekly series. Writes aggregate findings (markdown) and PRIVATE charts.
+"""EDA on the weekly series. Writes a PUBLIC counts-only report and PRIVATE charts + full report.
 
     uv run python scripts/run_eda.py --weekly /path/lake/weekly --charts /path/private/eda \
         --report docs/results/eda.md
@@ -30,7 +30,10 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--weekly", required=True)
     ap.add_argument("--charts", required=True, help="PRIVATE folder for charts built from real data")
-    ap.add_argument("--report", required=True)
+    ap.add_argument("--report", required=True,
+                    help="PUBLIC report: counts and shares of reporting only")
+    ap.add_argument("--private-report", default=None,
+                    help="full report with per-crop price statistics (default: <charts>/eda-full.md)")
     args = ap.parse_args()
     weekly, charts = Path(args.weekly), Path(args.charts)
     charts.mkdir(parents=True, exist_ok=True)
@@ -101,9 +104,34 @@ def main() -> None:
     )
     cov_table = md_table(cov.reset_index().rename(columns={
         "series": "district series reporting", "weekly_obs": "weekly observations"}))
-    out = [
-        "# Exploratory analysis (Tamil Nadu weekly prices)", "",
-        "Aggregate findings only. Charts built from the real data are kept private.", "",
+    n_forecast_districts = district[district["series_id"].isin(keep_d)]["district_id"].nunique()
+    n_forecast_crops = fc["crop_id"].nunique()
+    forecast_note = (
+        f"{len(keep_d)} district series ({n_forecast_districts} districts) and {len(keep_s)} "
+        f"state-level series have at least 2 to 3 years of history, report often enough and still "
+        f"report at the end of the data; together they cover {n_forecast_crops} crops. Everything "
+        "else is too sparse for a weekly forecast."
+    )
+    unit_note = (
+        f"{n_break_series} series across {n_break_crops} crops still show a sustained level shift "
+        "of more than 20x after the silver-layer repair (a level that moves by more than 20x and "
+        "stays there is treated as a unit switch)."
+    )
+
+    public = [
+        "# Exploratory analysis (Tamil Nadu weekly prices): counts only", "",
+        ("Only counts and shares of reporting are published here. Price-derived statistics "
+         "(seasonality, volatility, price/arrivals relationship, long-run growth, gaps between "
+         "districts) and all charts are computed from the private data into a private report, "
+         "because the reuse terms of the source could not be verified. "
+         "`scripts/run_eda.py` regenerates both."), "",
+        "## 1. Coverage: the source changed in 2024", "", cov_table, "", coverage_note, "",
+        "## 2. What can be forecast", "", forecast_note, "",
+        "## 3. Unit switches", "", unit_note, "",
+    ]
+    full = [
+        "# Exploratory analysis (Tamil Nadu weekly prices): FULL, PRIVATE", "",
+        "Contains price-derived statistics. Do not commit.", "",
         "## 1. Coverage: the source changed in 2024", "", cov_table, "", coverage_note, "",
         "## 2. Seasonality (state level, trend removed)", "",
         md_table(seas[["crop", "peak", "trough", "swing"]].sort_values("crop")), "",
@@ -119,9 +147,13 @@ def main() -> None:
         crop_rows(growth, lambda v: f"{v:+.1%}", "growth"), "", growth_note, "",
         "## 6. Gaps between districts (typical CV of same-week prices)", "",
         crop_rows(spread, lambda v: f"{v:.0%}", "CV"), "",
+        "## 7. What can be forecast", "", forecast_note, "",
     ]
-    Path(args.report).write_text("\n".join(out))
-    print("\n".join(out))
+    Path(args.report).write_text("\n".join(public))
+    private = Path(args.private_report) if args.private_report else charts / "eda-full.md"
+    private.write_text("\n".join(full))
+    print("\n".join(public))
+    print(f"\nfull private report: {private}")
 
 
 if __name__ == "__main__":
