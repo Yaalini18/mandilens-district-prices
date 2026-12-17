@@ -52,3 +52,19 @@ def test_the_public_eda_report_has_counts_only():
                       "Gaps between districts", "peak", "trough", "₹"):
         assert forbidden not in text, forbidden
     assert "counts only" in text
+
+
+def test_only_the_approved_count_and_score_figures_are_published():
+    """A new image in docs/results/img must be a conscious decision (no price charts by accident)."""
+    approved = {"coverage-by-year.png", "reporting-share.png", "unit-switch-2024.png",
+                "cleaning-flags.png", "forecast-by-crop.png", "forecast-by-block.png"}
+    found = {p.name for p in (ROOT / "docs" / "results" / "img").iterdir()}
+    assert found == approved, found ^ approved
+    for p in (ROOT / "docs" / "results" / "img").iterdir():
+        assert p.stat().st_size < 600_000, p.name
+
+
+def test_the_analysis_page_embeds_every_figure():
+    text = (ROOT / "docs" / "results" / "data-analysis.md").read_text()
+    for png in (ROOT / "docs" / "results" / "img").iterdir():
+        assert f"img/{png.name}" in text, png.name

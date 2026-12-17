@@ -11,8 +11,10 @@ in `sample/` (`sample/bronze` and `sample/gold`: random numbers, not real prices
 `sample/README.md`).
 
 Processed outputs derived from the real data are published only where redistribution is
-permitted. Reported figures (row counts, date ranges, model scores) are facts about the
-private run and are labelled as such.
+permitted. Reported figures (row counts, date ranges, shares of weeks reported, model scores) and
+the charts in `docs/results/img` (counts, ratios and scores only, no price axis) are facts about
+the private run and are labelled as such. Price-level statistics such as seasonality, volatility
+and growth rates are **not** published; they are computed into a private report.
 
 This is an independent learning project. It is not affiliated with or endorsed by CEDA, Ashoka
 University or the Government of India.

@@ -54,8 +54,9 @@ Details: [`docs/architecture.md`](docs/architecture.md). Why no Postgres, dbt or
   shuffle partitions, memory and other ideas did not help and are listed.
   [`docs/results/spark-tuning.md`](docs/results/spark-tuning.md)
 - **What the data is like.** Reporting jumped 8x in 2024, only 84 series are steady enough to
-  forecast, and the source mixes units. [`docs/results/eda.md`](docs/results/eda.md),
-  [`docs/data-source-notes.md`](docs/data-source-notes.md)
+  forecast, and the source mixes units. Six figures and the full story:
+  [`docs/results/data-analysis.md`](docs/results/data-analysis.md); counts:
+  [`docs/results/eda.md`](docs/results/eda.md); notes: [`docs/data-source-notes.md`](docs/data-source-notes.md)
 - **Mistakes and how they were caught:** [`docs/lessons-learned.md`](docs/lessons-learned.md)
 
 ## Try it
@@ -86,7 +87,7 @@ src/mandi/ingest/     CEDA API client, resumable downloader, bronze manifest
 src/mandi/transform/  silver and gold (Spark + Delta)
 src/mandi/quality/    13 data-quality checks and alerts
 src/mandi/forecast/   weekly features, baselines, walk-forward evaluation
-src/mandi/eda/        exploratory analysis functions
+src/mandi/eda/        exploratory analysis functions (price statistics stay private)
 src/mandi/ai/         SQL guard, DuckDB engine, prompt, model client, scorer
 src/mandi/api/        price service, FastAPI app, settings
 app/                  Streamlit dashboard

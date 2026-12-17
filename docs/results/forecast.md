@@ -55,6 +55,13 @@ Intervals come from resampling whole weeks. Skill per test block for the final m
   to be stable, not as a solved problem.
 - Seasonal naive is poor because these staples trend and shift more than they repeat.
 
+## By crop and by block
+Against the best simple baseline *for each crop* (a tougher yardstick than naive alone), the model
+wins on 4 crops (groundnut, jowar, paddy, tapioca), ties on 3 (coconut, maize, ragi) and loses on
+5 (bajra, banana, bottle gourd, red chilli, tamarind); several of those crops have only 48 to 192
+forecasts. Across the four test blocks it beat naive in 3 and lost in one (-3.4%). Figures and
+discussion: [`data-analysis.md`](data-analysis.md).
+
 ## Correction history
 - An earlier version of this page reported +3.5% (95% CI +1.5% to +5.3%). While tuning Spark
   I found that the gold layer gave state-level rows no arrivals (a join on a NULL
