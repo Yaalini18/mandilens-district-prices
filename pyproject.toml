@@ -17,6 +17,8 @@ spark = ["pyspark==3.5.3", "delta-spark==3.2.1"]
 ml = ["lightgbm>=4.5", "scikit-learn>=1.5", "matplotlib>=3.9"]
 # "Ask your data": SQL guard, serving database, Delta reader that does not need Spark
 ai = ["duckdb>=1.1", "sqlglot>=25", "deltalake>=0.20"]
+# Local model server for "ask your data" (compiled from source; needs gcc and cmake)
+llm = ["llama-cpp-python[server]>=0.3"]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]

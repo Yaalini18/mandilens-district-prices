@@ -54,6 +54,7 @@ Delta, partitioned by year.
 
 - Forecast evaluation (LightGBM vs baselines, walk-forward): [`docs/results/forecast.md`](docs/results/forecast.md)
 - Exploratory analysis (coverage, seasonality, volatility, arrivals): [`docs/results/eda.md`](docs/results/eda.md)
+- "Ask your data" (free local model, text-to-SQL, 30-question test): [`docs/results/ai.md`](docs/results/ai.md)
 - Spark tuning, with what did and did not help: [`docs/results/spark-tuning.md`](docs/results/spark-tuning.md)
 - Source quirks found in the real data (unit switches, coverage jump): [`docs/data-source-notes.md`](docs/data-source-notes.md)
 

@@ -176,7 +176,9 @@ def test_evaluate_scores_a_perfect_and_a_wrong_model(db):
     perfect = Scripted("SELECT COUNT(*) FROM dim_district",
                        "SELECT district FROM dim_district ORDER BY district")
     recs = ev.evaluate(qs, perfect, engine, [], [])
-    assert ev.summarize(recs)["all"] == {"correct": 2, "total": 2, "accuracy": 1.0}
+    s = ev.summarize(recs)["all"]
+    assert (s["correct"], s["total"], s["accuracy"], s["lenient_correct"]) == (2, 2, 1.0, 2)
+    assert s["ci95"][1] == 1.0 and s["ci95"][0] < 0.5  # 2 of 2 is still very uncertain
     wrong = Scripted("SELECT COUNT(*) FROM fact_daily", "SELECT district FROM nowhere",
                      "SELECT district FROM nowhere")  # second question: retry also fails
     recs = ev.evaluate(qs, wrong, engine, [], [])
@@ -191,3 +193,21 @@ def test_a_model_server_error_is_a_miss_not_a_crash(db):
 
     recs = ev.evaluate(QUESTIONS[:2], Down(), QueryEngine(db), [], [])
     assert [r["matched"] for r in recs] == [False, False] and "ConnectError" in recs[0]["error"]
+
+
+def test_lenient_matching_accepts_extra_or_reordered_columns_but_not_wrong_rows():
+    strict, lenient = ev.results_match, ev.results_match_lenient
+    assert not strict([("Erode",)], [("Erode", 2100.5)], ordered=False)
+    assert lenient([("Erode",)], [("Erode", 2100.5)], ordered=False)
+    assert lenient([(5, "w")], [("w", 5)], ordered=False)  # swapped columns
+    assert not lenient([("Erode",)], [("Salem", 2100.5)], ordered=False)  # wrong value
+    assert not lenient([("a",), ("b",)], [("a", 1)], ordered=False)  # wrong number of rows
+    assert not lenient([(1, 2)], [(1,)], ordered=False)  # missing column
+
+
+def test_wilson_interval_is_wide_for_30_questions_and_tight_for_many():
+    lo, hi = ev.wilson(21, 30)
+    assert 0.5 < lo < 0.55 and 0.80 < hi < 0.86  # 70% of 30 is anywhere from ~52% to ~83%
+    lo, hi = ev.wilson(2100, 3000)
+    assert hi - lo < 0.04
+    assert ev.wilson(0, 0) == (0.0, 0.0)
