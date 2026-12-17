@@ -4,7 +4,7 @@ These are NOT real prices. Values come from a seeded random model (seasonality +
 pipeline can be run and tested by anyone without the private raw data. Defects that a cleaning
 stage should handle (duplicates, x10 unit typos, spelling and whitespace variants, a failed and an
 empty series) are injected on purpose; they are assumptions, not a description of the real data.
-Row layouts mirror what the CEDA API returned in December 2025: state-level rows carry
+Row layouts mirror what the CEDA API returned when the real data was downloaded: state-level rows carry
 state_id/state, district-level price rows carry district_id/district only, district-level
 quantity rows carry both.
 """

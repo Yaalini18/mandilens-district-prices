@@ -49,7 +49,7 @@ The site's "Download Data" button needs an email one-time code on another host
 - Earliest date per series (a downloader should record min and max date per request).
 - Total rows (estimate after backfill).
 
-## Findings from the full Tamil Nadu download (Dec 2025 snapshot, data to 30 Oct 2025)
+## Findings from the full Tamil Nadu download (data up to 30 Oct 2025)
 
 Counts only; the prices themselves are private.
 

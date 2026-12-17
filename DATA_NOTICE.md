@@ -7,7 +7,8 @@ Agriculture and Farmers Welfare, Government of India**.
 
 **This repository does not contain that data.** The raw download is kept private. What is public:
 the pipeline code, configuration, manifests and documentation, and a small **synthetic** sample
-in `sample/` (random numbers, not real prices; see `sample/README.md`).
+in `sample/` (`sample/bronze` and `sample/gold`: random numbers, not real prices; see
+`sample/README.md`).
 
 Processed outputs derived from the real data are published only where redistribution is
 permitted. Reported figures (row counts, date ranges, model scores) are facts about the
@@ -15,3 +16,8 @@ private run and are labelled as such.
 
 This is an independent learning project. It is not affiliated with or endorsed by CEDA, Ashoka
 University or the Government of India.
+
+**Models.** The "ask your data" feature uses open-source Qwen2.5-Coder models (Apache-2.0 per their
+model cards), downloaded separately from Hugging Face and not stored in this repository.
+Evaluation results on the real data are published as scores only; per-question results are
+committed for the synthetic sample only.

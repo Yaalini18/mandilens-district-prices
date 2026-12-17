@@ -1,100 +1,112 @@
-# MandiLens: district-level mandi price pipeline
+# MandiLens: a crop-price data pipeline for Tamil Nadu
 
-Data pipeline, analysis and forecasting for daily agricultural prices across India.
+[![CI](https://github.com/Yaalini18/mandilens-district-prices/actions/workflows/ci.yml/badge.svg)](https://github.com/Yaalini18/mandilens-district-prices/actions/workflows/ci.yml)
 
-**Status:** work in progress. Currently done: project skeleton, pinned environment
-(Python 3.12, PySpark 3.5 + Delta Lake), and a rate-limited API client.
-
-## Problem
-Farmers, vendors and buyers cannot easily see how the price of the same crop differs
-across regions and changes over time.
-
-## Data source
-CEDA Agri-Market Data (Ashoka University), built on data from the Directorate of Marketing &
-Inspection (DMI), Ministry of Agriculture and Farmers Welfare, Government of India.
-Source: https://agmarknet.ceda.ashoka.edu.in
-
-Findings so far (see `docs/data-source-notes.md`):
-- Granularity is **district level, daily**: min, max and modal price, plus arrival quantity (tonnes).
-  It is not market (mandi) level.
-- 36 states, 640 districts, 453 commodity entries.
-- The site's latest date is **30 Oct 2025**, so the data is a historical snapshot, not a live feed.
-- The API speed varies a lot by time of day. The client is therefore gentle, patient and resumable.
-
-## Pipeline so far
-
-| Layer | What it holds | Code |
-|---|---|---|
-| Bronze | Raw API responses, exactly as downloaded (private) | `scripts/backfill.py` |
-| Silver | One typed, de-duplicated, consistently named row per day, with problems flagged | `scripts/build_silver.py` |
-
-Try it on the synthetic sample (needs Java 17 and `uv sync --extra spark`):
+Downloads 25 years of district-level mandi (agricultural market) prices, cleans them with Spark and
+Delta Lake, checks them daily, forecasts them, and lets you ask questions in plain English.
+**The real data is private; everything else is here, plus a synthetic sample you can run in two
+minutes.**
 
 ```bash
-uv run python scripts/build_silver.py --bronze sample/bronze --out /tmp/silver
+uv sync --extra app && make app        # dashboard on the synthetic sample (random numbers, not real prices)
 ```
 
-Run everything (silver, gold, quality checks, alert) in one go:
+## What it does, in numbers
+All figures are from the private run on real data unless marked.
 
+| | |
+|---|---|
+| Data | 1.53M price rows and 1.22M arrivals rows, 32 districts, 176 crops, 2001 to 30 Oct 2025 |
+| Download | 12,528 API requests, 0 failed (resumable, rate-limited) |
+| Pipeline (Spark + Delta) | bronze to gold to 13 quality checks in **65.6 s** on 4 cores (78.0 s before tuning) |
+| Data repairs found by the checks | a 100x kg-to-quintal unit switch on 8 Jul 2024 (22,543 rows in 1,208 series repaired and marked); unit slips, swapped min/max |
+| Forecast (4 weeks ahead, 84 series) | **5.50% error vs 5.65% for the naive baseline**: +2.7% skill, 95% CI +0.6% to +4.6% (modest, and not stable across years; see below) |
+| "Ask your data" (free local model, no API cost) | **21/30 correct (70%, 95% CI 52% to 83%)** on a hand-written test, 7B model on real data |
+| Tests | 140+, plus a daily scheduled run on the sample and CI on every push |
+
+## Architecture
+```mermaid
+flowchart LR
+  A["CEDA Agmarknet API"] -->|"resumable downloader"| B[("Bronze: raw JSON + manifest (PRIVATE)")]
+  B -->|"Spark: parse, type, de-duplicate, names, unit repair, flags"| C[("Silver: Delta")]
+  C -->|"join prices and arrivals, aggregate"| D[("Gold: Delta")]
+  C --> Q{{"13 quality checks"}}
+  D --> Q
+  Q -->|"on failure"| AL["Alert: console / Telegram"]
+  D -->|"weekly export"| F["Forecast: LightGBM vs baselines"]
+  D -->|"build_serving_db"| S[("DuckDB serving file")]
+  S --> API["FastAPI"]
+  S --> UI["Streamlit dashboard"]
+  S --> ASK["Ask: local LLM, SQL guard, read-only DuckDB"]
+```
+Details: [`docs/architecture.md`](docs/architecture.md). Why no Postgres, dbt or Airflow:
+[`docs/decisions/0002`](docs/decisions/0002-delta-gold-duckdb-serving.md).
+
+## The honest results
+- **Forecast.** "Next month's price equals this week's price" is a very strong baseline. The model
+  beats it by a small margin in the final test year, but did *not* in the earlier validation year
+  and one of four test blocks was negative. The result was corrected from +3.5% to +2.7% after a
+  bug fix; both are in the write-up. [`docs/results/forecast.md`](docs/results/forecast.md)
+- **Ask your data.** A 7B model gets 70% of 30 questions right on the real data (1.5B gets 50%), but
+  30 questions is a small test, so the confidence interval is wide. Every model-written query passes
+  a SELECT-only guard and a read-only sandbox. [`docs/results/ai.md`](docs/results/ai.md)
+- **Spark tuning.** 16% faster, mostly from parsing the JSON once instead of about seven times;
+  shuffle partitions, memory and other ideas did not help and are listed.
+  [`docs/results/spark-tuning.md`](docs/results/spark-tuning.md)
+- **What the data is like.** Reporting jumped 8x in 2024, only 84 series are steady enough to
+  forecast, and the source mixes units. [`docs/results/eda.md`](docs/results/eda.md),
+  [`docs/data-source-notes.md`](docs/data-source-notes.md)
+- **Mistakes and how they were caught:** [`docs/lessons-learned.md`](docs/lessons-learned.md)
+
+## Try it
 ```bash
-uv run python scripts/run_pipeline.py --bronze sample/bronze --work /tmp/lake \
-  --as-of 2025-10-30 --accept bronze_failed_series
+uv sync                          # light: ingestion + tests
+uv sync --extra spark --extra ml --extra ai --extra app   # everything except the local LLM
+make test                        # lint + tests + "no raw data tracked" check
+make pipeline                    # bronze -> silver -> gold -> checks on the synthetic sample (needs Java 17)
+make app                         # dashboard at http://localhost:8501
+make api                         # JSON API; interactive docs at http://localhost:8000/docs
 ```
+The live "Ask" tab needs a local model server (`uv sync --extra llm`, then see
+[`docs/results/ai.md`](docs/results/ai.md)); without one it shows recorded answers.
+Hosting and containers: [`docs/deploy.md`](docs/deploy.md).
 
-`--accept` lists checks whose failure is expected: the sample contains one planted failed
-download so the check has something to catch. A scheduled GitHub Actions run (`daily.yml`) does
-this every day on the synthetic sample; real data is never used in CI.
+To use real data, run `make backfill` yourself (about 3 hours, resumable) and point the scripts at
+it; see `scripts/run_pipeline.py`, `scripts/build_serving_db.py` and `MANDI_DB` in the app.
 
-Silver rules: ids come from the series key; the newest fetched copy of a day wins; district and
-crop names collapse to the most common spelling per id; prices far from their own rolling median
-(5x), non-positive prices and modal prices outside min/max are *flagged*, never deleted. Tables are
-Delta, partitioned by year.
-
-## The app
-
-A dashboard (Streamlit) and a JSON API (FastAPI) over the gold tables. By default they load the
-committed **synthetic sample** (`sample/gold`), so they run anywhere with no Spark and no data.
-
-```bash
-uv sync --extra app
-uv run streamlit run app/streamlit_app.py                  # dashboard at http://localhost:8501
-uv run uvicorn --factory mandi.api.app:app_from_env        # API; interactive docs at /docs
-```
-
-Use your own (private) data: build a serving database with `scripts/build_serving_db.py`, then set
-`MANDI_DB=/path/serving.duckdb` (and `MANDI_SOURCE="Private data"`). Turn on the live "Ask" tab by
-starting a local model server and setting `MANDI_LLM_URL=http://127.0.0.1:8080` (see
-`docs/results/ai.md`); without it that tab shows recorded answers. `Dockerfile` and
-`docs/deploy.md` cover containers and free hosting. Never deploy a public copy with `MANDI_DB` set.
-
-## Results
-
-- Forecast evaluation (LightGBM vs baselines, walk-forward): [`docs/results/forecast.md`](docs/results/forecast.md)
-- Exploratory analysis (coverage, seasonality, volatility, arrivals): [`docs/results/eda.md`](docs/results/eda.md)
-- "Ask your data" (free local model, text-to-SQL, 30-question test): [`docs/results/ai.md`](docs/results/ai.md)
-- Spark tuning, with what did and did not help: [`docs/results/spark-tuning.md`](docs/results/spark-tuning.md)
-- Source quirks found in the real data (unit switches, coverage jump): [`docs/data-source-notes.md`](docs/data-source-notes.md)
-
-## Data and reproducibility
-The raw data is **not** in this repository (see `DATA_NOTICE.md` and
-`docs/decisions/0001-raw-data-stays-private.md`). Everything else is:
-```bash
-make sample      # regenerate the synthetic sample in sample/bronze (same format as real data)
-make backfill    # download the real Tamil Nadu history from CEDA yourself (~3 h, resumable)
-make test        # lint + tests + a check that no raw data is tracked
-```
-Every pipeline stage runs on `sample/bronze`, so you can try it without the real data.
-
-## Setup
-```bash
-uv sync                    # Python 3.12 env: ingestion, tests (light)
-uv sync --extra spark      # adds PySpark + Delta Lake (heavy, needed from the cleaning stage)
-uv run pytest    # tests
-```
+## Data and privacy
+The raw data is **not** in this repository: [`DATA_NOTICE.md`](DATA_NOTICE.md),
+[`docs/decisions/0001`](docs/decisions/0001-raw-data-stays-private.md). A CI check fails if raw data,
+Parquet files or anything over 2 MB is ever tracked. The synthetic sample (`sample/`) has defects
+planted on purpose so every stage has something to find.
 
 ## Layout
 ```
-src/mandi/ingest/   API client (this is where ingestion lives)
-scripts/            one-off tools (coverage probe)
-docs/               notes and decisions
+src/mandi/ingest/     CEDA API client, resumable downloader, bronze manifest
+src/mandi/transform/  silver and gold (Spark + Delta)
+src/mandi/quality/    13 data-quality checks and alerts
+src/mandi/forecast/   weekly features, baselines, walk-forward evaluation
+src/mandi/eda/        exploratory analysis functions
+src/mandi/ai/         SQL guard, DuckDB engine, prompt, model client, scorer
+src/mandi/api/        price service, FastAPI app, settings
+app/                  Streamlit dashboard
+scripts/              command-line entry points (pipeline, forecast, benchmark, export, ...)
+eval/                 30 questions with gold SQL; per-question results on the sample
+sample/               synthetic bronze and gold data
+docs/                 architecture, decisions, results, lessons learned, data notes
+tests/                unit and end-to-end tests
+.github/workflows/    CI, daily sample run, manual download and probes
 ```
+
+## Limitations
+- One state (Tamil Nadu), district level, a snapshot ending 30 Oct 2025, not live.
+- The forecast covers 84 long-history series and is trained on private data, so it is not served
+  in the public app. The gain over the naive baseline is small.
+- The AI feature is a small free model: fast enough for a demo, not for production, and sometimes
+  wrong. The Streamlit Cloud deploy and the Docker image were written but not run in the
+  development environment.
+- Orchestration is GitHub Actions plus exit codes, not Airflow.
+
+## About this project
+A learning and portfolio project, independent of CEDA, Ashoka University and the Government of India.
+It was built with the help of an AI coding assistant (Claude Code); the commit history records this.

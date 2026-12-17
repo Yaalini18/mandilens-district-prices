@@ -7,8 +7,14 @@ private raw data.
 
 - 4 crops (Maize, Groundnut, Onion, Tomato), 4 Tamil Nadu districts plus state level,
   1 Jan to 30 Oct 2025, prices and arrivals.
-- Row layouts copy what the CEDA API returned in December 2025.
+- Row layouts copy what the CEDA API returned when the real data was downloaded.
 - Injected defects for the cleaning stage to find: duplicate rows, x10 unit typos, spelling and
   whitespace variants of district names, one empty series, one failed series. These are
   assumptions about what dirty data might look like, not a description of the real data.
 - Regenerate with `make sample`; a test fails if the committed files drift from the generator.
+
+## sample/gold
+`sample/gold/*.csv` are the gold tables the pipeline produces from `sample/bronze` (also
+synthetic). The dashboard and API load them directly, so they run without Spark. Regenerate with
+`scripts/run_pipeline.py`, `scripts/build_serving_db.py` and `scripts/export_sample_gold.py`; a test
+fails if the CSVs drift from a fresh pipeline run.
