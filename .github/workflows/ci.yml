@@ -15,7 +15,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - run: uv sync --extra spark --extra ml
+      - run: uv sync --extra spark --extra ml --extra ai
       - run: uv run ruff check .
       - run: uv run pytest -q
       - run: uv run python scripts/check_repo_hygiene.py

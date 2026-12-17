@@ -1,0 +1,182 @@
+[
+ {
+  "id": 1,
+  "question": "How many districts are in the database?",
+  "difficulty": "easy",
+  "gold_sql": "SELECT COUNT(*) FROM dim_district"
+ },
+ {
+  "id": 2,
+  "question": "List all crops available, in alphabetical order.",
+  "difficulty": "easy",
+  "gold_sql": "SELECT commodity FROM dim_commodity ORDER BY commodity"
+ },
+ {
+  "id": 3,
+  "question": "What was the modal price of Maize in Salem on 2025-10-29?",
+  "difficulty": "easy",
+  "gold_sql": "SELECT p_modal FROM fact_daily WHERE level = 'district' AND district = 'Salem' AND commodity = 'Maize' AND date = '2025-10-29'"
+ },
+ {
+  "id": 4,
+  "question": "What is the highest modal price ever recorded for Onion in Madurai?",
+  "difficulty": "easy",
+  "gold_sql": "SELECT MAX(p_modal) FROM fact_daily WHERE level = 'district' AND district = 'Madurai' AND commodity = 'Onion'"
+ },
+ {
+  "id": 5,
+  "question": "What is the lowest modal price recorded for Tomato in Coimbatore?",
+  "difficulty": "easy",
+  "gold_sql": "SELECT MIN(p_modal) FROM fact_daily WHERE level = 'district' AND district = 'Coimbatore' AND commodity = 'Tomato'"
+ },
+ {
+  "id": 6,
+  "question": "How many price records are there for Maize in Salem in 2025?",
+  "difficulty": "easy",
+  "gold_sql": "SELECT COUNT(p_modal) FROM fact_daily WHERE level = 'district' AND district = 'Salem' AND commodity = 'Maize' AND date >= '2025-01-01' AND date <= '2025-12-31'"
+ },
+ {
+  "id": 7,
+  "question": "On which date was Tomato most expensive in Coimbatore?",
+  "difficulty": "easy",
+  "gold_sql": "SELECT date FROM fact_daily WHERE level = 'district' AND district = 'Coimbatore' AND commodity = 'Tomato' AND p_modal IS NOT NULL ORDER BY p_modal DESC, date LIMIT 1"
+ },
+ {
+  "id": 8,
+  "question": "What is the first and the last date we have Maize prices for in Salem?",
+  "difficulty": "easy",
+  "gold_sql": "SELECT MIN(date), MAX(date) FROM fact_daily WHERE level = 'district' AND district = 'Salem' AND commodity = 'Maize'"
+ },
+ {
+  "id": 9,
+  "question": "How many price records are flagged as suspect in total?",
+  "difficulty": "easy",
+  "gold_sql": "SELECT COUNT(*) FROM fact_daily WHERE price_suspect"
+ },
+ {
+  "id": 10,
+  "question": "What was the average modal price of Onion in Madurai in March 2025?",
+  "difficulty": "medium",
+  "gold_sql": "SELECT AVG(p_modal) FROM fact_daily WHERE level = 'district' AND district = 'Madurai' AND commodity = 'Onion' AND date >= '2025-03-01' AND date < '2025-04-01'"
+ },
+ {
+  "id": 11,
+  "question": "Which district had the highest average Maize price in 2025?",
+  "difficulty": "medium",
+  "gold_sql": "SELECT district FROM fact_daily WHERE level = 'district' AND commodity = 'Maize' AND date >= '2025-01-01' AND date <= '2025-12-31' GROUP BY district ORDER BY AVG(p_modal) DESC LIMIT 1"
+ },
+ {
+  "id": 12,
+  "question": "Rank the districts by average Groundnut price in 2025, highest first.",
+  "difficulty": "medium",
+  "gold_sql": "SELECT district FROM fact_daily WHERE level = 'district' AND commodity = 'Groundnut' AND date >= '2025-01-01' AND date <= '2025-12-31' GROUP BY district ORDER BY AVG(p_modal) DESC"
+ },
+ {
+  "id": 13,
+  "question": "Which crop has the highest average price across districts in 2025?",
+  "difficulty": "medium",
+  "gold_sql": "SELECT commodity FROM fact_daily WHERE level = 'district' AND date >= '2025-01-01' AND date <= '2025-12-31' GROUP BY commodity ORDER BY AVG(p_modal) DESC LIMIT 1"
+ },
+ {
+  "id": 14,
+  "question": "Which crop is cheapest on average in Madurai in 2025?",
+  "difficulty": "medium",
+  "gold_sql": "SELECT commodity FROM fact_daily WHERE level = 'district' AND district = 'Madurai' AND date >= '2025-01-01' AND date <= '2025-12-31' GROUP BY commodity ORDER BY AVG(p_modal) ASC LIMIT 1"
+ },
+ {
+  "id": 15,
+  "question": "What were the top 3 districts by total Tomato arrivals in 2025?",
+  "difficulty": "medium",
+  "gold_sql": "SELECT district FROM fact_daily WHERE level = 'district' AND commodity = 'Tomato' AND date >= '2025-01-01' AND date <= '2025-12-31' GROUP BY district ORDER BY SUM(qty) DESC LIMIT 3"
+ },
+ {
+  "id": 16,
+  "question": "What was the total Maize arrival in Salem in 2025?",
+  "difficulty": "medium",
+  "gold_sql": "SELECT SUM(qty) FROM fact_daily WHERE level = 'district' AND district = 'Salem' AND commodity = 'Maize' AND date >= '2025-01-01' AND date <= '2025-12-31'"
+ },
+ {
+  "id": 17,
+  "question": "On how many days in 2025 was the Onion price in Salem above 2000?",
+  "difficulty": "medium",
+  "gold_sql": "SELECT COUNT(*) FROM fact_daily WHERE level = 'district' AND district = 'Salem' AND commodity = 'Onion' AND date >= '2025-01-01' AND date <= '2025-12-31' AND p_modal > 2000"
+ },
+ {
+  "id": 18,
+  "question": "What was the average state-level price of Groundnut in July 2025?",
+  "difficulty": "medium",
+  "gold_sql": "SELECT AVG(p_modal) FROM fact_daily WHERE level = 'state' AND commodity = 'Groundnut' AND date >= '2025-07-01' AND date < '2025-08-01'"
+ },
+ {
+  "id": 19,
+  "question": "Which month of 2025 had the highest state-level average price for Tomato?",
+  "difficulty": "medium",
+  "gold_sql": "SELECT month FROM agg_monthly WHERE level = 'state' AND commodity = 'Tomato' AND year = 2025 ORDER BY avg_modal DESC LIMIT 1"
+ },
+ {
+  "id": 20,
+  "question": "For each crop, how many districts have price data? Give the crop and the count.",
+  "difficulty": "medium",
+  "gold_sql": "SELECT commodity, COUNT(DISTINCT district_id) FROM fact_daily WHERE level = 'district' AND p_modal IS NOT NULL GROUP BY commodity"
+ },
+ {
+  "id": 21,
+  "question": "What was the average modal price per month in 2025 for Onion in Salem?",
+  "difficulty": "medium",
+  "gold_sql": "SELECT month, avg_modal FROM agg_monthly WHERE level = 'district' AND district = 'Salem' AND commodity = 'Onion' AND year = 2025 ORDER BY month"
+ },
+ {
+  "id": 22,
+  "question": "Which district had a higher average Maize price in 2025, Salem or Erode?",
+  "difficulty": "hard",
+  "gold_sql": "SELECT district FROM fact_daily WHERE level = 'district' AND commodity = 'Maize' AND district IN ('Salem', 'Erode') AND date >= '2025-01-01' AND date <= '2025-12-31' GROUP BY district ORDER BY AVG(p_modal) DESC LIMIT 1"
+ },
+ {
+  "id": 23,
+  "question": "What were the weekly average Maize prices in Salem for the first 4 weeks starting 1 September 2025?",
+  "difficulty": "hard",
+  "gold_sql": "SELECT week, avg_modal FROM agg_weekly WHERE level = 'district' AND district = 'Salem' AND commodity = 'Maize' AND week >= '2025-09-01' ORDER BY week LIMIT 4"
+ },
+ {
+  "id": 24,
+  "question": "By how much did the average Tomato price in Coimbatore change from January 2025 to October 2025? Give October minus January.",
+  "difficulty": "hard",
+  "gold_sql": "SELECT (SELECT avg_modal FROM agg_monthly WHERE level = 'district' AND district = 'Coimbatore' AND commodity = 'Tomato' AND month = '2025-10-01') - (SELECT avg_modal FROM agg_monthly WHERE level = 'district' AND district = 'Coimbatore' AND commodity = 'Tomato' AND month = '2025-01-01')"
+ },
+ {
+  "id": 25,
+  "question": "Which districts had an average Onion price in 2025 above the state-level average Onion price in 2025?",
+  "difficulty": "hard",
+  "gold_sql": "SELECT district FROM fact_daily WHERE level = 'district' AND commodity = 'Onion' AND date >= '2025-01-01' AND date <= '2025-12-31' GROUP BY district HAVING AVG(p_modal) > (SELECT AVG(p_modal) FROM fact_daily WHERE level = 'state' AND commodity = 'Onion' AND date >= '2025-01-01' AND date <= '2025-12-31')"
+ },
+ {
+  "id": 26,
+  "question": "What percentage of Maize price records in Salem in 2025 were above 2500?",
+  "difficulty": "hard",
+  "gold_sql": "SELECT 100.0 * SUM(CASE WHEN p_modal > 2500 THEN 1 ELSE 0 END) / COUNT(p_modal) FROM fact_daily WHERE level = 'district' AND district = 'Salem' AND commodity = 'Maize' AND date >= '2025-01-01' AND date <= '2025-12-31'"
+ },
+ {
+  "id": 27,
+  "question": "What was the highest weekly average Onion price in Erode in 2025, and which week was it?",
+  "difficulty": "hard",
+  "gold_sql": "SELECT week, avg_modal FROM agg_weekly WHERE level = 'district' AND district = 'Erode' AND commodity = 'Onion' AND year = 2025 AND avg_modal IS NOT NULL ORDER BY avg_modal DESC LIMIT 1"
+ },
+ {
+  "id": 28,
+  "question": "Which crop in Erode had the largest gap between its highest and lowest modal price in 2025?",
+  "difficulty": "hard",
+  "gold_sql": "SELECT commodity FROM fact_daily WHERE level = 'district' AND district = 'Erode' AND date >= '2025-01-01' AND date <= '2025-12-31' GROUP BY commodity ORDER BY MAX(p_modal) - MIN(p_modal) DESC LIMIT 1"
+ },
+ {
+  "id": 29,
+  "question": "What was the median modal price of Groundnut in Salem in 2025?",
+  "difficulty": "hard",
+  "gold_sql": "SELECT MEDIAN(p_modal) FROM fact_daily WHERE level = 'district' AND district = 'Salem' AND commodity = 'Groundnut' AND date >= '2025-01-01' AND date <= '2025-12-31'"
+ },
+ {
+  "id": 30,
+  "question": "Which district had the lowest total Groundnut arrivals in 2025?",
+  "difficulty": "hard",
+  "gold_sql": "SELECT district FROM fact_daily WHERE level = 'district' AND commodity = 'Groundnut' AND date >= '2025-01-01' AND date <= '2025-12-31' GROUP BY district ORDER BY SUM(qty) ASC LIMIT 1"
+ }
+]

@@ -15,6 +15,8 @@ dependencies = [
 spark = ["pyspark==3.5.3", "delta-spark==3.2.1"]
 # Forecasting stage
 ml = ["lightgbm>=4.5", "scikit-learn>=1.5", "matplotlib>=3.9"]
+# "Ask your data": SQL guard, serving database, Delta reader that does not need Spark
+ai = ["duckdb>=1.1", "sqlglot>=25", "deltalake>=0.20"]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
