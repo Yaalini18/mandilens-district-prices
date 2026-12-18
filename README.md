@@ -110,4 +110,4 @@ tests/                unit and end-to-end tests
 
 ## About this project
 A learning and portfolio project, independent of CEDA, Ashoka University and the Government of India.
-It was built with the help of an AI coding assistant (Claude Code); the commit history records this.
+
